@@ -1,32 +1,35 @@
-﻿:root {
-  color-scheme: dark;
-  --canvas: #090d14;
-  --rail: #0d121c;
-  --panel: #111926;
-  --raised: #171f2e;
-  --border: #293547;
-  --line: #46566c;
-  --text: #f1f5fa;
-  --muted: #a7b4c7;
-  --accent: #78dcad;
-  --positive: #72d8a8;
-  --negative: #ff929c;
-  --neutral: #edc779;
-  --blue: #91b8fb;
-  --radius: 8px;
-  --gutter: clamp(16px, 3vw, 40px);
-  --mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+:root {
+  color-scheme: light;
+  --canvas: #f6f8fa;
+  --rail: #f0f4f7;
+  --panel: #fff;
+  --raised: #e8eef2;
+  --border: #dce4eb;
+  --line: #8c9eae;
+  --text: #15263b;
+  --muted: #4d6073;
+  --accent: #08694d;
+  --positive: #087254;
+  --negative: #b23549;
+  --neutral: #795116;
+  --blue: #2d5a86;
+  --volume: #6b8da8;
+  --navy: #11253a;
+  --radius: 10px;
+  --gutter: clamp(16px, 4.1vw, 56px);
+  --mono: "Segoe UI", system-ui, sans-serif;
   font: 400 15px/1.55 Inter, "Segoe UI", system-ui, sans-serif;
   background: var(--canvas);
   color: var(--text);
   font-synthesis: none;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 320px; min-height: 100dvh; }
 h1, h2, h3, h4, p, dl, dd { margin: 0; }
 h1, h2, h3 { line-height: 1.14; text-wrap: balance; }
-h1 { font-size: clamp(2rem, 4vw, 3.45rem); letter-spacing: -.055em; font-weight: 690; }
+h1 { font-size: clamp(1.85rem, 3.25vw, 2.75rem); letter-spacing: -.055em; font-weight: 690; }
 h2 { font-size: 1.32rem; letter-spacing: -.025em; }
 h3 { font-size: 1.06rem; }
 h4 { font-size: .96rem; }

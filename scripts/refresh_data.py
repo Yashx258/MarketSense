@@ -1,15 +1,17 @@
-﻿"""Manual, repeatable refresh of the existing PSX and RSS data sources."""
+﻿"""Unattended or manual refresh of the existing PSX and RSS data sources."""
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import logging
 import subprocess
 from collections import defaultdict
 from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -21,12 +23,14 @@ from marketsense.collectors.base import NewsFetchBlocked, NewsFetchError
 from marketsense.collectors.news_collector import REGISTRY
 from marketsense.collectors.news_store import store_news
 from marketsense.collectors.psx_collector import PSXCollector
-from marketsense.config import Settings, setup_logging
-from marketsense.db.connection import get_engine, session_scope
+from marketsense.config import Settings
+from marketsense.db.connection import RefreshBusy, get_engine, refresh_lock, session_scope
 from marketsense.db.models import NewsArticle as News, PriceHistory as Price, Stock, TechnicalFeature
 from marketsense.db.models import SentimentFeature as Score
 from marketsense.features.technical import calculate_and_store
 from marketsense.sentiment.features import PKT
+from scripts.pending_finbert import export_pending_batch
+from marketsense.stock_universe import EXCLUDED_OPERATIONAL_SYMBOLS
 
 
 def price_coverage(session, through, lookback):
@@ -61,6 +65,8 @@ def price_coverage(session, through, lookback):
 def price_plan(coverage, symbols, config_start):
     result = {}
     for symbol, row in coverage["stocks"].items():
+        if symbol in EXCLUDED_OPERATIONAL_SYMBOLS:
+            continue
         if (symbols and symbol not in symbols) or (not symbols and row["status"] != "active"):
             continue
         latest = row["latest_session"]
@@ -115,8 +121,8 @@ def collect_feed(source, since, settings, *, collector_factory=None):
         return dict(status="disabled", coverage="unverified", reason="No verified enabled feed.")
     if not settings.news_enabled:
         return dict(status="disabled", coverage="unverified", reason="NEWS_COLLECTION_ENABLED is not true.")
-    collector = factory(settings=settings)
     try:
+        collector = factory(settings=settings)
         content = collector.fetch_bytes()
         received = datetime.now(timezone.utc)
         items = collector.parse(content)
@@ -128,9 +134,11 @@ def collect_feed(source, since, settings, *, collector_factory=None):
                     oldest_feed_publication=min(available, default=None), newest_feed_publication=max(available, default=None),
                     retrieved_at=received, parser=collector.stats, stored=asdict(report))
     except NewsFetchBlocked as exc:
-        return dict(status="blocked", coverage="unverified", reason=str(exc))
+        reason = next((code for code in ("HTTP 401", "HTTP 403", "HTTP 429")
+                       if str(exc) == code or str(exc).startswith(code + " ")), "robots_or_access_blocked")
+        return dict(status="blocked", coverage="unverified", reason=reason)
     except NewsFetchError as exc:
-        return dict(status="failed", coverage="unverified", reason=str(exc))
+        return dict(status="failed", coverage="unverified", reason=type(exc).__name__)
     except Exception as exc:
         return dict(status="failed", coverage="unverified", reason=type(exc).__name__)
 
@@ -170,12 +178,136 @@ def backup_database(output, pg_bin=None):
     return output.stat().st_size
 
 
+def run_refresh(args, start):
+    through = completed_through(start)
+    report = dict(action=args.action, started_at=start, cutoff_date=through,
+                  failures={}, operations={})
+    settings = Settings() if args.action != "audit" else None
+    requested = {symbol.upper() for symbol in args.symbols or []}
+
+    def snapshot():
+        with session_scope() as session:
+            return dict(prices=price_coverage(session, through, args.price_lookback),
+                        news=news_coverage(session))
+
+    def record(name, work):
+        try:
+            report[name] = work()
+            report["operations"][name] = "completed"
+            return report[name]
+        except Exception as exc:
+            report["failures"][name] = type(exc).__name__
+            report["operations"][name] = "busy" if isinstance(exc, RefreshBusy) else "failed"
+
+    def market():
+        with refresh_lock("market"):
+            with session_scope() as session:
+                prices = price_coverage(session, through, args.price_lookback)
+            if requested - prices["stocks"].keys():
+                raise ValueError("Unknown stored symbols.")
+            if requested & EXCLUDED_OPERATIONAL_SYMBOLS:
+                raise ValueError("Requested symbol is outside the operational stock universe.")
+            scope = requested or {symbol for symbol, row in prices["stocks"].items()
+                                  if row["status"] == "active" and symbol not in EXCLUDED_OPERATIONAL_SYMBOLS}
+            def collect_prices():
+                plan = price_plan(prices, requested, date.fromisoformat(settings.price_start_date))
+                from psxdata import PSXClient
+                with session_scope() as session:
+                    collected = PSXCollector(
+                        session, settings, psx=PSXClient(cache_dir=str(Path("data/refresh/psx-cache").resolve()))
+                    ).collect_prices(end=through.isoformat(), start_by_symbol=plan)
+                if collected.failed or collected.skipped or collected.no_data or collected.rejected_rows:
+                    report["failures"]["price_collection"] = "See per-symbol results."
+                return dict(plan=plan, inserted_rows=sum(collected.succeeded.values()), updated_rows=0,
+                            rejected_count=sum(sum(reasons.values()) for reasons in collected.rejected_rows.values()),
+                            **asdict(collected))
+
+            prices = record("price_collection", collect_prices) if args.action != "technical" else None
+            changed = {symbol for symbol, count in prices["succeeded"].items() if count} if prices else set()
+            if args.action in {"collect", "technical", "daily"}:
+                def technical():
+                    with session_scope() as session:
+                        targets = requested if args.action == "technical" and requested else (
+                            changed | missing_technical_symbols(session, through, scope)
+                        )
+                        return calculate_and_store(session, sorted(targets), through=through) if targets else {}
+
+                record("technical_rows_recomputed", technical)
+        return "partial" if report["failures"].keys() & {"price_collection", "technical_rows_recomputed"} else "ok"
+
+    def news():
+        with refresh_lock("news"):
+            rows = {
+                source: collect_feed(source, start - timedelta(days=args.news_days), settings)
+                for source in REGISTRY
+            }
+        unsuccessful = {source: row["reason"] for source, row in rows.items()
+                        if REGISTRY[source].enabled and row["status"] != "collected"}
+        if unsuccessful:
+            report["failures"]["news_collection"] = unsuccessful
+        return rows
+
+    def pending():
+        output = args.report.with_suffix(".pending.parquet")
+        with refresh_lock("sentiment"), session_scope() as session:
+            previous = max((path for path in output.parent.glob("daily_*.pending.parquet") if path != output),
+                           default=None)
+            count, batch = export_pending_batch(session, output, limit=100, previous=previous)
+        return dict(pending_exported=count if batch == output else 0, pending_in_batch=count,
+                    path=str(batch) if batch else None)
+
+    if args.action == "collect":
+        record("before", snapshot)
+    if args.action in {"market", "technical", "daily"} or (args.action == "collect" and not args.skip_prices):
+        record("market", market)
+    if args.action in {"news", "daily"} or (args.action == "collect" and not args.skip_news):
+        record("news_collection", news)
+    if args.action == "daily":
+        record("pending_export", pending)
+    after = record("after", snapshot)
+    if after is not None:
+        latest = after["prices"]["latest_session"]
+        publication = after["news"]["latest_publication"]
+        report["freshness"] = dict(latest_completed_market_session=latest,
+                                   market_calendar_days_behind=(through - latest).days if latest else None,
+                                   latest_news_publication=publication,
+                                   news_age_seconds=(datetime.now(timezone.utc) - utc(publication)).total_seconds()
+                                   if publication else None)
+
+    def audit_readiness():
+        with session_scope() as session:
+            return readiness(session, args.readiness_symbol.upper())
+
+    record("operational_readiness", audit_readiness)
+    record("manual_coverage_bounds", lambda: sentiment_coverage(operational=True))
+    record("historical_replay_bounds", sentiment_coverage)
+    return report
+
+
+def run_daily(args, start):
+    try:
+        with refresh_lock("daily"):
+            return run_refresh(args, start)
+    except RefreshBusy:
+        return dict(action="daily", started_at=start, operations={"daily": "busy"},
+                    failures={"daily": "RefreshBusy"})
+    except Exception as exc:
+        # Even if lock acquisition or an unexpected setup error prevents the daily run,
+        # attempt the read-only audit to record what is available.
+        audit_args = argparse.Namespace(**vars(args))
+        audit_args.action = "audit"
+        report = run_refresh(audit_args, start)
+        report["action"] = "daily"
+        report["failures"]["daily"] = type(exc).__name__
+        return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["audit", "collect", "backup"])
+    parser.add_argument("action", choices=["audit", "collect", "market", "technical", "news", "backup", "daily"])
     parser.add_argument("--skip-prices", action="store_true")
     parser.add_argument("--skip-news", action="store_true")
-    parser.add_argument("--symbols", nargs="+", help="Limit PSX refresh to these stored symbols.")
+    parser.add_argument("--symbols", nargs="+", help="Limit price and technical refresh to these stored symbols.")
     parser.add_argument("--price-lookback", type=int, default=90)
     parser.add_argument("--news-days", type=int, default=7)
     parser.add_argument("--readiness-symbol", default="LUCK")
@@ -190,59 +322,33 @@ def main():
         return 0
     if min(args.price_lookback, args.news_days) < 1:
         parser.error("Lookback windows must be positive.")
+    start = datetime.now(timezone.utc)
+    if args.action == "daily" and args.report is None:
+        run_id = f"{start:%Y%m%dT%H%M%SZ}_{uuid4().hex[:12]}"
+        args.report = Path("data/refresh") / f"daily_{run_id}.json"
     if args.report and args.report.exists():
         parser.error("Use a new report filename.")
-    setup_logging()
-    start = datetime.now(timezone.utc)
-    through = completed_through(start)
-    settings = Settings()
-    with session_scope() as session:
-        before = dict(prices=price_coverage(session, through, args.price_lookback), news=news_coverage(session))
-    report = dict(started_at=start, before=before)
-    failed = False
-    if args.action == "collect":
-        if not args.skip_prices:
-            requested = {symbol.upper() for symbol in args.symbols or []}
-            if unknown := requested - before["prices"]["stocks"].keys():
-                parser.error(f"Unknown symbols: {', '.join(sorted(unknown))}")
-            plan = price_plan(before["prices"], requested, date.fromisoformat(settings.price_start_date))
-            from psxdata import PSXClient
-            client = PSXClient(cache_dir=str(Path("data/refresh/psx-cache").resolve()))
-            with session_scope() as session:
-                collected = PSXCollector(session, settings, psx=client).collect_prices(
-                    end=through.isoformat(), start_by_symbol=plan)
-            report["price_collection"] = dict(plan=plan, **asdict(collected))
-            failed |= bool(collected.failed or collected.skipped or collected.no_data or collected.rejected_rows)
-            try:
-                scope = requested or {symbol for symbol, row in before["prices"]["stocks"].items()
-                                      if row["status"] == "active"}
-                with session_scope() as session:
-                    changed = {symbol for symbol, count in collected.succeeded.items() if count}
-                    targets = changed | missing_technical_symbols(session, through, scope)
-                    if targets:
-                        report["technical_rows_recomputed"] = calculate_and_store(session, sorted(targets), through=through)
-            except Exception as exc:
-                report["technical_error"] = type(exc).__name__
-                failed = True
-        if not args.skip_news:
-            report["news_collection"] = {
-                source: collect_feed(source, start - timedelta(days=args.news_days), settings)
-                for source in REGISTRY
-            }
-            failed |= any(row["status"] != "collected" for row in report["news_collection"].values())
-    with session_scope() as session:
-        report["after"] = (dict(prices=price_coverage(session, through, args.price_lookback), news=news_coverage(session))
-                           if args.action == "collect" else before)
-        report["operational_readiness"] = readiness(session, args.readiness_symbol.upper())
-        report["manual_coverage_bounds"] = sentiment_coverage(operational=True)
-        report["historical_replay_bounds"] = sentiment_coverage()
+    # The JSON report contains sanitized failure reasons. Provider exception logs can contain inputs.
+    logging.disable(logging.CRITICAL)
+    try:
+        report = run_daily(args, start) if args.action == "daily" else run_refresh(args, start)
+    except Exception as exc:
+        report = dict(action=args.action, started_at=start, failures={"refresh": type(exc).__name__})
+    report["completed_at"] = datetime.now(timezone.utc)
+    report["status"] = "failed" if report["failures"] else "ok"
     payload = json.dumps(report, indent=2, default=str)
     if args.report:
-        args.report.parent.mkdir(parents=True, exist_ok=True)
-        with args.report.open("x", encoding="utf-8") as output:
-            output.write(payload + "\n")
-    print(payload if not args.report else f"Refresh report: {args.report} (partial={failed})")
-    return int(failed)
+        try:
+            args.report.parent.mkdir(parents=True, exist_ok=True)
+            with args.report.open("x", encoding="utf-8") as output:
+                output.write(payload + "\n")
+        except OSError as exc:
+            report["failures"]["report"] = type(exc).__name__
+            report["status"] = "failed"
+            print(json.dumps(report, default=str))
+            return 1
+    print(payload if not args.report else json.dumps(dict(status=report["status"], report=str(args.report))))
+    return int(bool(report["failures"]))
 
 
 if __name__ == "__main__":

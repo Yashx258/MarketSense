@@ -63,7 +63,7 @@ async def service_error(request: Request, error: Exception):
 
 
 def get_stock(session, symbol):
-    stock = session.scalar(select(Stock).where(Stock.symbol == symbol.upper()))
+    stock = session.scalar(select(Stock).where(Stock.symbol == symbol.upper(), data.regular_stock()))
     if stock is None:
         raise HTTPException(404, "Unknown stock symbol.")
     return stock
@@ -123,8 +123,9 @@ def health(response: Response):
 
 @app.get(PREFIX + "/overview", response_model=schemas.Overview)
 def overview(session: Database):
-    dates = data.calendar(session, data.completed_through(now()), limit=2)
-    return dict(stocks_tracked=session.scalar(select(func.count()).select_from(Stock)),
+    through = data.completed_through(now())
+    dates = data.calendar(session, through, limit=2)
+    return dict(stocks_tracked=session.scalar(select(func.count()).select_from(Stock).where(data.tracked_stock(session, through))),
                 latest_market_session=dates[-1] if dates else None,
                 market_breadth=data.breadth(session, dates), kse100=schemas.OfficialIndex(),
                 news_sentiment=data.summary(session, [], "headline_lead"))
@@ -132,7 +133,8 @@ def overview(session: Database):
 
 @app.get(PREFIX + "/stocks", response_model=list[schemas.StockInfo])
 def stocks(session: Database):
-    return session.scalars(select(Stock).order_by(Stock.symbol)).all()
+    return session.scalars(select(Stock).where(data.tracked_stock(session, data.completed_through(now())))
+                           .order_by(Stock.symbol)).all()
 
 
 @app.get(PREFIX + "/stocks/{symbol}", response_model=schemas.StockDetail)

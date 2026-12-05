@@ -1,18 +1,21 @@
-﻿import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { endpoint, useApi } from './api';
 import './App.css';
 
 const loadCharts = () => import('./MarketCharts');
+const SentimentDonut = lazy(() => loadCharts().then(({ SentimentDonut: Donut }) => ({ default: Donut })));
 const PriceChart = lazy(() => loadCharts().then(({ PriceChart: Chart }) => ({ default: Chart })));
 const TechnicalCharts = lazy(() => loadCharts().then(({ TechnicalCharts: Charts }) => ({ default: Charts })));
 
 const menuItems = [
-  { icon: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', name: 'Overview' },
-  { icon: 'M3 3v18h18M6 15l5-5 4 3 6-7', name: 'Stock Analysis' },
-  { icon: 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5', name: 'News & Sentiment' },
-  { icon: 'M7 3h10M9 3v7l-5 9a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-5-9V3M7 16h10', name: 'Methodology' },
+  { icon: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z', name: 'Market Overview', href: '/market' },
+  { icon: 'M3 3v18h18M6 15l5-5 4 3 6-7', name: 'Stock Analysis', href: '/stocks' },
+  { icon: 'M4 4h16v16H4zM8 8h8M8 12h8M8 16h5', name: 'News & Sentiment', href: '/news' },
+  { icon: 'M7 3h10M9 3v7l-5 9a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-5-9V3M7 16h10', name: 'Methodology', href: '/methodology' },
 ];
+const stockHref = (symbol) => '/stocks?' + new URLSearchParams({ symbol });
 const variant = 'headline_lead';
+const pageDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Karachi', dateStyle: 'medium' });
 const sentimentLabels = [
   { key: 'positive', name: 'Positive', color: 'var(--positive)' },
   { key: 'negative', name: 'Negative', color: 'var(--negative)' },
@@ -28,7 +31,7 @@ const pkTime = new Intl.DateTimeFormat('en-GB', {
 const number = (value) => value == null ? 'Unavailable' : value.toLocaleString('en-PK');
 const fixed = (value, places = 2) => value == null ? 'Unavailable' : value.toFixed(places);
 const signed = (value, places = 2) => `${value > 0 ? '+' : ''}${value.toFixed(places)}`;
-const date = (value) => value ? (value.length === 10 ? value : pkDate.format(new Date(value))) : 'Unavailable';
+const date = (value) => value ? pageDate.format(new Date(value)) : 'Unavailable';
 const sourceNames = { dawn_business: 'Dawn Business', business_recorder: 'Business Recorder', profit_pakistan_today: 'Profit · Pakistan Today' };
 const sourceName = (source) => sourceNames[source] ?? source.replaceAll('_', ' ');
 
@@ -75,112 +78,258 @@ function StockOptions({ stocks }) {
   ));
 }
 
-function Overview({ health, onExplore }) {
+function breadthItems(breadth) {
+  return [
+    { name: 'Advancing', value: breadth.advancing, color: 'var(--positive)' },
+    { name: 'Declining', value: breadth.declining, color: 'var(--negative)' },
+    { name: 'Unchanged', value: breadth.unchanged, color: 'var(--muted)' },
+  ];
+}
+
+const pipeline = [
+  ['Collect', 'Completed PSX sessions and financial news'],
+  ['Prepare', 'Technical indicators and FinBERT sentiment'],
+  ['Analyze', 'Estimate five-session price direction'],
+  ['Explain', 'Show how inputs move the model score'],
+];
+
+function Pipeline() {
+  return <ol className="research-pipeline" aria-label="Research pipeline">
+    {pipeline.map(([title, detail]) => <li key={title}><strong>{title}</strong><span>{detail}</span></li>)}
+  </ol>;
+}
+
+const features = [
+  ['Market Overview', 'Read session breadth and browse tracked PSX companies.'],
+  ['Technical Analysis', 'Explore price, volume, RSI and MACD for individual stocks.'],
+  ['News & Sentiment', 'Read publisher headlines and filter stored sentiment scores.'],
+  ['Explainable AI', 'See model inputs, test results and the limits of each prediction.'],
+];
+
+function Landing({ universe, navigate }) {
   const overview = useApi('/overview');
+  const data = overview.data;
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase();
+  const matches = (universe.data ?? []).filter(({ symbol, company_name }) =>
+    symbol.toLowerCase().includes(term) || company_name?.toLowerCase().includes(term));
+  const [selection, setSelection] = useState('');
+  return <div className="landing">
+    <section className="landing-hero">
+      <div className="landing-intro">
+        <span className="eyebrow hero-kicker">Pakistan Stock Exchange research</span>
+        <h1>Understand the market beyond the numbers.</h1>
+        <p>Explore Pakistan Stock Exchange data, financial-news sentiment and explainable AI-powered market insights in one place.</p>
+        <div className="hero-actions">
+          <a className="primary-btn" href="/market">Explore Market <span aria-hidden="true">→</span></a>
+          <a className="secondary-btn" href="#how-it-works">How It Works</a>
+        </div>
+        <form className="landing-search" onSubmit={(event) => { event.preventDefault(); if (selection) navigate(stockHref(selection)); }}>
+          <label htmlFor="landing-search">Find a PSX company</label>
+          <input id="landing-search" type="search" placeholder="Search by company or symbol" value={query}
+            onChange={(event) => { setQuery(event.target.value); setSelection(''); }} />
+          <div className="landing-search-row">
+            <select id="landing-stock" aria-label="Matching PSX companies" value={selection} disabled={!matches.length} onChange={(event) => setSelection(event.target.value)}>
+              <option value="">{matches.length ? 'Choose a matching company' : 'No matching companies'}</option>
+              <StockOptions stocks={matches} />
+            </select>
+            <button className="secondary-btn" disabled={!selection}>Analyze stock</button>
+          </div>
+          <RequestState request={universe} label="stock list" empty={universe.data?.length === 0 ? 'No tracked companies are available.' : null} />
+        </form>
+      </div>
+      <section className="market-snapshot" aria-labelledby="snapshot-title">
+        <div className="snapshot-head">
+          <span className="snapshot-icon"><Icon path="M3 17l5-5 4 3 8-9M15 6h5v5" /></span>
+          <div><h2 id="snapshot-title">Market snapshot</h2><p>Tracked PSX stocks</p></div>
+        </div>
+        <RequestState request={overview} label="market snapshot" />
+        {data && <>
+          <dl className="snapshot-metrics">
+            <div><dt>Tracked stocks</dt><dd>{number(data.stocks_tracked)}</dd></div>
+            <div><dt>Latest completed session</dt><dd>{date(data.latest_market_session)}</dd></div>
+          </dl>
+          <div className="snapshot-breadth"><h3>Session breadth</h3>
+            {data.market_breadth.comparison_session ? <Distribution items={breadthItems(data.market_breadth)} />
+              : <p>A comparable session is unavailable.</p>}
+          </div>
+          <div className="snapshot-foot"><span>Scored financial news</span><strong>{number(data.news_sentiment.positive + data.news_sentiment.negative + data.news_sentiment.neutral)}</strong></div>
+        </>}
+      </section>
+    </section>
+    <section className="landing-section">
+      <h2>Explore MarketSense</h2>
+      <div className="feature-grid">{features.map(([title, detail], index) =>
+        <a className="feature-link" href={menuItems[index].href} key={title}>
+          <span className="feature-icon"><Icon path={menuItems[index].icon} /></span>
+          <h3>{title}</h3><p>{detail}</p><span className="feature-arrow" aria-hidden="true">↗</span>
+        </a>
+      )}</div>
+    </section>
+    <section className="landing-section workflow-section" id="how-it-works">
+      <div className="section-heading"><h2>How it works</h2><a href="/methodology">Read the methodology →</a></div>
+      <Pipeline />
+    </section>
+  </div>;
+}
+
+const stockColumns = [['symbol', 'Symbol'], ['company_name', 'Company'], ['sector', 'Sector'], ['status', 'Status']];
+const directoryPageSize = 10;
+
+function StockDirectory({ universe }) {
+  const [query, setQuery] = useState('');
+  const [sector, setSector] = useState('');
+  const [sort, setSort] = useState({ key: 'symbol', direction: 1 });
+  const [page, setPage] = useState(1);
+  const stocks = universe.data ?? [];
+  const sectors = [...new Set(stocks.map((stock) => stock.sector).filter(Boolean))].sort();
+  const term = query.trim().toLowerCase();
+  const matching = stocks.filter((stock) =>
+    (!sector || stock.sector === sector) &&
+    [stock.symbol, stock.company_name].some((value) => value?.toLowerCase().includes(term))
+  ).sort((a, b) => sort.direction * (a[sort.key] ?? '').localeCompare(b[sort.key] ?? ''));
+  const pages = Math.ceil(matching.length / directoryPageSize);
+  function changeSort(key) {
+    setSort({ key, direction: sort.key === key ? -sort.direction : 1 });
+    setPage(1);
+  }
+
+  return <section className="surface directory">
+    <h2>Tracked stocks</h2>
+    <div className="directory-filters">
+      <div><label htmlFor="directory-search">Symbol or company</label>
+        <input id="directory-search" type="search" placeholder="Search stocks" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} /></div>
+      <div><label htmlFor="directory-sector">Sector</label>
+        <select id="directory-sector" value={sector} onChange={(event) => { setSector(event.target.value); setPage(1); }}>
+          <option value="">All sectors</option>{sectors.map((value) => <option key={value}>{value}</option>)}
+        </select></div>
+    </div>
+    <RequestState request={universe} label="tracked stocks" empty={universe.data && !matching.length ? 'No stocks match these filters.' : null} />
+    {matching.length > 0 && <>
+      <div className="historical-table-scroll" tabIndex={0} role="region" aria-label="Tracked stocks table">
+        <table className="historical-table directory-table" aria-label="Tracked stocks">
+          <thead><tr>{stockColumns.map(([key, label]) => <th key={key} scope="col"
+            aria-sort={sort.key === key ? (sort.direction === 1 ? 'ascending' : 'descending') : undefined}>
+            <button type="button" onClick={() => changeSort(key)}>{label}{sort.key === key && <span aria-hidden="true">{sort.direction === 1 ? ' ↑' : ' ↓'}</span>}</button>
+          </th>)}</tr></thead>
+          <tbody>{matching.slice((page - 1) * directoryPageSize, page * directoryPageSize).map((stock) => <tr key={stock.symbol}>
+            <th scope="row"><a href={stockHref(stock.symbol)}>{stock.symbol}</a></th>
+            <td>{stock.company_name || 'Unavailable'}</td><td>{stock.sector || 'Unavailable'}</td><td>{stock.status}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <div className="directory-pagination">
+        <span role="status">{number(matching.length)} matching stocks</span>
+        {pages > 1 && <div className="pagination" aria-label="Stock directory pagination">
+          <button className="secondary-btn" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <span>Page {page} of {pages}</span>
+          <button className="secondary-btn" disabled={page === pages} onClick={() => setPage(page + 1)}>Next</button>
+        </div>}
+      </div>
+    </>}
+  </section>;
+}
+
+function Overview({ health, universe }) {
+  const overview = useApi('/overview');
+  const news = useApi(endpoint('/news', { variant, page_size: 4 }));
   const data = overview.data;
   const fresh = health.data?.freshness;
   const breadth = data?.market_breadth;
   const sentiment = data?.news_sentiment;
-  const cards = data && [
-    ['Stocks tracked', number(data.stocks_tracked), 'MarketSense coverage'],
-    ['Latest market session', date(data.latest_market_session), 'Completed daily bars'],
-    ['Scored articles', number(sentiment.positive + sentiment.negative + sentiment.neutral), 'FinBERT headline + lead'],
-    ['Official KSE-100', data.kse100.status === 'unavailable' ? 'Unavailable' : number(data.kse100.value), 'Verified index feed required'],
-  ];
-
-  return (
-    <div className="dashboard-content">
-      <section className="welcome-banner">
-        <div className="eyebrow">Pakistan Stock Exchange</div>
-        <h1>Market overview</h1>
-        <p>Session breadth, financial news sentiment and data availability across tracked PSX stocks.</p>
-        <button className="primary-btn" onClick={onExplore}>Explore Stock Analysis →</button>
-      </section>
-      <RequestState request={overview} label="market overview" />
-      {cards && <div className="stats-grid">{cards.map(([label, value, detail]) => (
-        <div className="stat-card" key={label}>
-          <div className="stat-label">{label}</div>
-          <div className="stat-value">{value}</div>
-          <div className="stat-detail">{detail}</div>
-        </div>
-      ))}</div>}
-      {data && <div className="overview-grid">
-        <section className="surface"><h2>Session breadth</h2>
-          <p className="muted-text">Prior session {date(breadth.comparison_session)} · {breadth.without_comparison} without comparable closes</p>
-          {breadth.comparison_session && <Distribution items={[
-            { name: 'Advancing', value: breadth.advancing, color: 'var(--positive)' },
-            { name: 'Declining', value: breadth.declining, color: 'var(--negative)' },
-            { name: 'Unchanged', value: breadth.unchanged, color: 'var(--muted)' },
-          ]} />}
-        </section>
-        <section className="surface"><h2>Archived news sentiment</h2>
-          <p className="muted-text">FinBERT headline + lead</p>
-          <Distribution items={sentimentLabels.map((item) => ({ ...item, value: sentiment[item.key] }))} />
-        </section>
-      </div>}
-      <div className="info-panel">
-        <div>
-          <h2>Data freshness</h2>
-          <RequestState request={health} label="data freshness" />
-          {health.data && !health.data.database_available && <p role="alert">The database is unavailable.</p>}
-          {fresh && <>
-            <p>Latest price session {date(fresh.latest_price_date)} · {fresh.price_status === 'stale' ? 'Prices are stale' : `Price status ${fresh.price_status}`}</p>
-            <p>Latest published news {date(fresh.latest_news_date)} · Latest scored publication {date(fresh.latest_scored_news_date)}</p>
-            <p>Last sentiment processing {date(fresh.latest_sentiment_processed_at)} · Verified sentiment coverage {fresh.sentiment_coverage_status}</p>
-          </>}
-        </div>
+  return <div className="dashboard-content market-dashboard">
+    <header className="page-heading">
+      <div><span className="eyebrow">Pakistan Stock Exchange</span><h1>Market Overview</h1>
+        <p>Completed-session activity across tracked stocks and recent financial news.</p></div>
+    </header>
+    <RequestState request={overview} label="market overview" />
+    {data && <section className="session-band" aria-label="Latest market session">
+      <div className="session-date"><span className="stat-label">Completed session · PKT</span>
+        <strong>{date(data.latest_market_session)}</strong><span>{number(data.stocks_tracked)} stocks tracked</span>
+      {fresh && <span className={'market-tag ' + (fresh.price_status === 'current' ? '' : 'unavailable')}>
+        {fresh.price_status === 'current' ? 'Price data current' : 'Price data ' + fresh.price_status}
+      </span>}
       </div>
+      <div className="session-breadth"><h2>Market breadth</h2>
+        <p className="muted-text">Tracked stocks vs. {date(breadth.comparison_session)} · {breadth.without_comparison} without a comparable close</p>
+        {breadth.comparison_session ? <Distribution items={breadthItems(breadth)} /> : <p>A comparable session is unavailable.</p>}
+      </div>
+    </section>}
+    <div className="market-content-grid">
+      <StockDirectory universe={universe} />
+      <section className="surface recent-news">
+        <div className="section-heading"><h2>Recent news</h2><a href="/news">View all →</a></div>
+        <RequestState request={news} label="recent news" empty={news.data?.items.length === 0 ? 'No articles are available.' : null} />
+        {news.data?.items.map((article) => <article key={article.article_id}>
+          <p className="muted-text">{sourceName(article.source)} · {date(article.published_date ?? article.published_at)}</p>
+          <h3><ArticleTitle article={article} /></h3><SentimentBadge sentiment={article.sentiment} />
+        </article>)}
+      </section>
     </div>
-  );
+    {sentiment && <details className="market-archive">
+      <summary>Archived news sentiment</summary>
+      <p className="muted-text">Stored FinBERT headline + lead scores</p>
+      <Distribution items={sentimentLabels.map((item) => ({ ...item, value: sentiment[item.key] }))} />
+    </details>}
+    <section className="info-panel">
+      <h2>Data freshness</h2>
+      <RequestState request={health} label="data freshness" />
+      {health.data && !health.data.database_available && <p role="alert">The database is unavailable.</p>}
+      {fresh && <>
+        <p>Latest published news {date(fresh.latest_news_date)} · Latest scored publication {date(fresh.latest_scored_news_date)}</p>
+        <p>Last sentiment processing {date(fresh.latest_sentiment_processed_at)} · Verified sentiment coverage {fresh.sentiment_coverage_status}</p>
+      </>}
+      <p>Market breadth describes tracked stocks. Official PSX index data is unavailable.</p>
+    </section>
+  </div>;
 }
 
-function StockAnalysis({ universe, health }) {
-  const [selection, setSelection] = useState('');
+
+function StockAnalysis({ universe, health, selection, navigate }) {
   const [timeframe, setTimeframe] = useState('1M');
   const stocks = universe.data ?? [];
-  const stock = stocks.find((item) => item.symbol === selection) ?? stocks[0];
+  const stock = selection ? stocks.find((item) => item.symbol === selection) : stocks[0];
   const symbol = stock?.symbol;
   const path = symbol && `/stocks/${encodeURIComponent(symbol)}`;
   const detail = useApi(path);
   const history = useApi(path && endpoint(`${path}/history`, { timeframe }));
   const observations = history.data?.observations ?? [];
-  const change = history.data?.change;
+  const change = detail.data?.change;
+  const changePercent = detail.data?.change_percent;
   const detailDate = detail.data?.trading_date;
   const stale = health.data?.freshness?.price_status === 'stale'
     || (detailDate && health.data?.freshness?.latest_price_date > detailDate);
 
   return (
     <div className="stock-analysis">
-      <div className="stock-heading"><div>
-        <h1>Stock Analysis</h1>
-        <p>Explore completed trading sessions, technical indicators, and research predictions.</p>
-      </div></div>
-      <div className="stock-selector-panel">
-        <div>
-          <label htmlFor="stock-select">SELECT COMPANY</label>
-          <select id="stock-select" value={symbol ?? ''} disabled={!symbol} onChange={(event) => setSelection(event.target.value)}>
+      <header className="terminal-header">
+        <div className="terminal-identity">
+          <span className="eyebrow">Stock Analysis</span>
+          <h1>{stock?.company_name || symbol || 'Choose a company'}</h1>
+          {stock?.company_name && <span className="symbol-badge">{symbol}</span>}
+          <RequestState request={detail} label="latest close" />
+          {detail.data && <div className="terminal-quote">
+            <div className="current-price">{detail.data.latest_close == null ? 'Unavailable' : 'PKR ' + fixed(detail.data.latest_close)}</div>
+            {change != null && changePercent != null && <div className={`price-change ${change < 0 ? 'negative' : change > 0 ? 'positive' : 'neutral'}`}>
+              {signed(change)} PKR ({signed(changePercent)}%) <span>vs. previous close</span>
+            </div>}
+            <p className={stale ? 'freshness-warning' : 'muted-text'}>Latest price session {date(detailDate)} · PKT{stale ? ' · No up-to-date stock price' : ''}</p>
+          </div>}
+        </div>
+        <div className="terminal-selection">
+          <label htmlFor="stock-select">Company</label>
+          <select id="stock-select" value={symbol ?? ''} disabled={!stocks.length} onChange={(event) => navigate(stockHref(event.target.value), false)}>
             {!symbol && <option value="">Select a company</option>}
             <StockOptions stocks={stocks} />
           </select>
+          {symbol && <a className="jump-link" href="#prediction-panel">Go to predictions ↓</a>}
         </div>
-        {symbol && <a className="jump-link" href="#prediction-panel">Go to predictions ↓</a>}
-      </div>
-      <RequestState request={universe} label="stock universe" empty={universe.data && !symbol ? 'No tracked companies are available.' : null} />
-      {stock && <>
-        <div className="price-chart-panel">
+      </header>
+      <RequestState request={universe} label="stock universe" empty={universe.data && !symbol ? selection && stocks.length ? 'This symbol is outside the tracked universe. Choose another company.' : 'No tracked companies are available.' : null} />
+      {stock && <div className="terminal-grid">
+        <div className="price-chart-panel terminal-chart">
           <div className="chart-top">
-            <div>
-              <div className="chart-company"><span className="symbol-badge">{symbol}</span><h2>{stock.company_name || symbol}</h2></div>
-              <div className="price-label">LATEST COMPLETED CLOSE</div>
-              <RequestState request={detail} label="latest close" />
-              {detail.data && <div className="current-price">{detail.data.latest_close == null ? 'Unavailable' : `PKR ${fixed(detail.data.latest_close)}`}</div>}
-              {detail.data && <p className={stale ? 'freshness-warning' : 'muted-text'}>Latest price session {date(detailDate)}{stale ? ' · No up-to-date stock price' : ''}</p>}
-              {change != null && history.data.change_percent != null && (
-                <div className={`price-change ${change < 0 ? 'negative' : 'positive'}`}>
-                  {signed(change)} PKR ({signed(history.data.change_percent)}%) <span>· {timeframe} change</span>
-                </div>
-              )}
-            </div>
+            <h2>Price history</h2>
             <div className="timeframe-buttons" aria-label="Price timeframe">
               {timeframes.map((period) => <button key={period} className={period === timeframe ? 'selected' : ''}
                 aria-pressed={period === timeframe} onClick={() => setTimeframe(period)}>{period}</button>)}
@@ -190,15 +339,17 @@ function StockAnalysis({ universe, health }) {
           {observations.length > 0 && <><Suspense fallback={<RequestState request={{ loading: true }} label="price chart" />}>
             <PriceChart data={observations} />
           </Suspense>
-            <div className="chart-footer"><span>{observations.length} observed sessions · {observations[0].date} to {observations.at(-1).date}</span><span>PSX daily close</span></div>
+            <div className="chart-footer"><span>{observations.length} observed sessions · {observations[0].date} to {observations.at(-1).date}</span><span>{history.data.change_percent == null ? 'PSX daily close' : timeframe + ' change ' + signed(history.data.change_percent) + '%'}</span></div>
           </>}
         </div>
-        {observations.length > 0 && <Suspense fallback={<RequestState request={{ loading: true }} label="indicator charts" />}>
-          <TechnicalCharts data={observations} />
-        </Suspense>}
-        <StockNews symbol={symbol} />
-        <AISignalPanel symbol={symbol} health={health} />
-      </>}
+        <div className="terminal-analysis"><AISignalPanel key={symbol} symbol={symbol} health={health} /></div>
+        <div className="terminal-details">
+          {observations.length > 0 && <Suspense fallback={<RequestState request={{ loading: true }} label="indicator charts" />}>
+            <TechnicalCharts data={observations} />
+          </Suspense>}
+          <StockNews symbol={symbol} />
+        </div>
+      </div>}
     </div>
   );
 }
@@ -229,13 +380,12 @@ function StockNews({ symbol }) {
   const news = useApi(endpoint('/news', { ...params, page_size: 3 }));
   return (
     <section className="stock-news-panel">
-      <div className="stock-news-header"><div><h2>News Sentiment Intelligence</h2><p>Archived financial news for {symbol} · FinBERT headline + lead</p></div></div>
+      <div className="stock-news-header"><div><h2>Company news</h2><p>Archived financial news for {symbol} · FinBERT headline + lead</p></div></div>
       <RequestState request={summary} label="stock sentiment" />
       {summary.data && <div className="stock-news-stats">{sentimentLabels.map(({ key, name, color }) => (
         <div className="stock-news-stat" key={key}><span>{name}</span><strong style={{ color }}>{number(summary.data[key])}</strong></div>
       ))}</div>}
       <div className="stock-news-list">
-        <h3>Latest Stored Articles</h3>
         <RequestState request={news} label="stock news" empty={news.data && !news.data.items.length ? 'No stored articles for this company.' : null} />
         {news.data?.items.map((article) => <article className="stock-news-article" key={article.article_id}>
           <div><h4><ArticleTitle article={article} /></h4><p>{sourceName(article.source)} · {date(article.published_date ?? article.published_at)}</p></div>
@@ -264,6 +414,15 @@ function NewsSentiment({ universe }) {
         <h1>News &amp; Sentiment</h1>
         <p>PSX financial news with stored FinBERT headline + lead scores.</p>
       </div></div>
+      <div className="news-toolbar">
+        <div className="news-filters" aria-label="Article sentiment">
+          {[{ key: '', name: 'All' }, ...sentimentLabels].map(({ key, name }) => (
+            <button key={key} className={key === sentiment ? 'selected' : ''} aria-pressed={key === sentiment}
+              onClick={() => update('sentiment', key)}>{name}</button>
+          ))}
+        </div>
+        <details className="news-advanced">
+          <summary>Company and dates</summary>
       <div className="company-filter-panel filter-controls">
         <div>
           <label htmlFor="news-company">SELECT COMPANY</label>
@@ -278,26 +437,15 @@ function NewsSentiment({ universe }) {
           <input id="news-through" type="date" value={end_date} aria-invalid={invalid} aria-describedby={invalid ? 'news-date-error' : undefined}
             onChange={(event) => update('end_date', event.target.value)} /></div>
       </div>
+        </details>
+      </div>
       <RequestState request={universe} label="company filter" />
       {invalid && <p className="request-state" id="news-date-error" role="alert">The start date must be on or before the end date.</p>}
-      <RequestState request={summary} label="sentiment summary" />
-      {distribution && <>
-        <section className="sentiment-chart-panel">
-          <div className="sentiment-chart-header"><h2>Sentiment distribution</h2>
-            <p>{number(total)} stored articles · {number(total - summary.data.unscored)} scored · Company and date filters apply</p></div>
-          {total > 0 ? <Distribution items={distribution} /> : <p className="request-state">No articles for this company and date range.</p>}
-          <p className="muted-text">Latest scored publication in this selection {date(summary.data.latest_scored_publication_at)}</p>
-        </section>
-      </>}
-      <div className="news-section-header">
-        <div><h2>Financial News</h2>{news.data && <p role="status">{number(news.data.total)} matching articles</p>}</div>
-        <div className="news-filters" aria-label="Article sentiment">
-          {[{ key: '', name: 'All' }, ...sentimentLabels].map(({ key, name }) => (
-            <button key={key} className={key === sentiment ? 'selected' : ''} aria-pressed={key === sentiment}
-              onClick={() => update('sentiment', key)}>{name}</button>
-          ))}
-        </div>
-      </div>
+      <div className="news-portal">
+        <section className="news-feed" aria-labelledby="feed-title">
+          <div className="section-heading"><h2 id="feed-title">Financial news</h2>
+            {news.data && <p role="status">{number(news.data.total)} matching articles</p>}
+          </div>
       <RequestState request={news} label="articles" empty={news.data && !news.data.items.length ? 'No articles match these filters.' : null} />
       <div className="news-list">{news.data?.items.map((article) => (
         <article className="news-card" key={article.article_id}>
@@ -308,10 +456,11 @@ function NewsSentiment({ universe }) {
               : article.published_date ? article.published_date : 'Publication date unavailable'}</span>
           </div>
           <h3><ArticleTitle article={article} /></h3>
-          {article.lead_text && <details className="article-lead"><summary>Article lead</summary><p>{article.lead_text}</p></details>}
+                    {article.lead_text && <details className="article-lead"><summary>Article lead</summary><p>{article.lead_text}</p></details>}
           <div className="news-card-footer">
             <div className="news-sentiment-details">
               <SentimentBadge sentiment={article.sentiment} />
+              {articleLink(article.url) && <a className="publisher-link" href={articleLink(article.url)} target="_blank" rel="noopener noreferrer">Original publisher ↗</a>}
               {article.sentiment && <span className="muted-text">
                 Positive {fixed(article.sentiment.positive_score, 3)} · Negative {fixed(article.sentiment.negative_score, 3)} · Neutral {fixed(article.sentiment.neutral_score, 3)}
               </span>}
@@ -324,6 +473,24 @@ function NewsSentiment({ universe }) {
         <span>Page {news.data.page} of {number(pageCount)}</span>
         <button className="secondary-btn" disabled={page >= pageCount} onClick={() => setFilters((previous) => ({ ...previous, page: previous.page + 1 }))}>Next</button>
       </div>}
+        </section>
+        <aside className="sentiment-rail" aria-labelledby="sentiment-title">
+          <h2 id="sentiment-title">Sentiment distribution</h2>
+          <RequestState request={summary} label="sentiment summary" />
+          {distribution && <>
+            {total > 0 ? <>
+              <Suspense fallback={<RequestState request={{ loading: true }} label="sentiment chart" />}>
+                <SentimentDonut items={distribution} />
+              </Suspense>
+              <dl className="donut-legend">{distribution.map(({ name, value, color }) => <div key={name}>
+                <dt><i style={{ background: color }} />{name}</dt><dd>{number(value)} <span>{(100 * value / total).toFixed(1)}%</span></dd>
+              </div>)}</dl>
+              <p className="muted-text">Percentages are of all {number(total)} articles matching the company and date filters, including unscored articles. Sentiment tabs filter the feed only.</p>
+            </> : <p className="request-state">No articles for this company and date range.</p>}
+            <p className="muted-text">Latest scored publication in this selection {date(summary.data.latest_scored_publication_at)}</p>
+          </>}
+        </aside>
+      </div>
     </div>
   );
 }
@@ -397,8 +564,8 @@ function AISignalPanel({ symbol, health }) {
           <span>{data.model} — {models[data.model]} · {data.model_version}</span>
           <div className="prediction-metrics">
             <div><span>Predicted direction</span><strong className={data.predicted_direction === 'up' ? 'positive-text' : 'neutral-text'}>{data.predicted_direction === 'up' ? 'Up' : 'Down or flat'}</strong></div>
-            <div><span>Upward probability · uncalibrated</span><strong>{fixed(data.probability_up * 100)}%</strong></div>
-            <div><span>Frozen decision threshold</span><strong>{fixed(data.classification_threshold * 100)}%</strong></div>
+            <div><span>Upward model score · uncalibrated</span><strong>{fixed(data.probability_up, 4)}</strong></div>
+            <div><span>Frozen decision threshold</span><strong>{fixed(data.classification_threshold, 4)}</strong></div>
           </div>
           <p>Prediction cutoff {pkTime.format(new Date(data.prediction_timestamp))} PKT · Horizon {data.horizon_sessions} trading sessions</p>
           <p>Latest price input session {date(data.latest_available_data_timestamp)}
@@ -438,11 +605,9 @@ const comparisonModels = [
 ];
 
 function EvaluationPlot({ rows, reference, referenceLabel }) {
-  const low = Math.min(reference, ...rows.flatMap(({ interval }) => interval));
-  const high = Math.max(reference, ...rows.flatMap(({ interval }) => interval));
-  const step = (high - low) / 10 || 0.01;
-  const left = low - step;
-  const right = high + step;
+  const bound = Math.max(0.01, ...rows.flatMap(({ interval }) => interval.map(Math.abs)));
+  const radius = Math.ceil(bound * 100) / 100;
+  const [left, right] = reference === 0.5 ? [0, 1] : [-radius, radius];
   const position = (value) => (value - left) / (right - left) * 100;
   return <div className="evaluation-plot">
     {rows.map(({ label, estimate, interval }) => <div className="evaluation-row" key={label}>
@@ -453,7 +618,7 @@ function EvaluationPlot({ rows, reference, referenceLabel }) {
       </div>
       <span className="interval-value">{fixed(estimate, 4)} <span>[{interval.map((value) => fixed(value, 4)).join(', ')}]</span></span>
     </div>)}
-    <p className="muted-text">Point estimate and 95% interval · Dotted reference {referenceLabel}</p>
+    <p className="muted-text">Point estimate and 95% interval · Scale {fixed(left)} to {fixed(right)} · Dotted reference {referenceLabel}</p>
   </div>;
 }
 
@@ -463,22 +628,24 @@ function Methodology() {
   return (
     <div className="dashboard-content methodology-page">
       <div className="stock-heading"><div><h1>Methodology</h1><p>Data, prediction target, and frozen historical evaluation.</p></div></div>
-      <section className="price-chart-panel methodology-panel">
-        <h2>Data and Model Inputs</h2>
-        <ol className="research-pipeline" aria-label="Research pipeline">
-          <li><strong>Ingest</strong><span>PSX daily bars and financial news</span></li>
-          <li><strong>Prepare</strong><span>Technical indicators and FinBERT scores</span></li>
-          <li><strong>Predict</strong><span>Frozen XGBoost direction over five sessions</span></li>
-          <li><strong>Explain</strong><span>Signed SHAP contributions in raw log-odds</span></li>
-        </ol>
+      <section className="methodology-panel">
+        <h2>From market data to an explanation</h2>
+        <Pipeline />
+        <div className="model-grid">{comparisonModels.map(([code, description]) => <div key={code}>
+          <strong>{code}</strong><span>{description}</span>
+          <small>{code === 'E0' ? 'Default operational model' : code === 'B1' ? 'Historical comparison only' : 'Experimental model with availability checks'}</small>
+        </div>)}</div>
+        <details className="methodology-details">
+          <summary>Data, prediction target and evaluation split</summary>
         <p>MarketSense uses historical Pakistan Stock Exchange daily open, high, low, close and volume data from completed sessions. The technical inputs include returns, moving averages, RSI (14) and MACD (12, 26, 9).</p>
         <p>FinBERT scores positive, negative and neutral sentiment from article headlines and available lead text. MarketSense aggregates scores from qualifying exact-time articles over 1, 3 and 5 observed sessions for the hybrid models.</p>
         <p>XGBoost estimates the probability that the raw close rises over the next five observed market sessions. The model classifies the rise using its frozen threshold.</p>
-        <h2>Chronological Evaluation</h2>
+        <h3>Chronological evaluation</h3>
         <p>The chronological split keeps later model test observations separate from training and validation. The reserved v2 test period had been inspected under the legacy methodology. Price inputs use completed daily bars. Historical replay uses archived publication timestamps. Operational B2 also requires verified coverage and timely collection, storage and scoring by the 17:00 PKT cutoff.</p>
+        </details>
       </section>
-      <section className="price-chart-panel methodology-panel">
-        <h2>Frozen Test Results</h2>
+      <section className="methodology-panel">
+        <h2>Frozen test results</h2>
         <RequestState request={evaluation} label="model evaluation" />
         {report && <>
           <p>{number(report.test_rows)} test rows · {report.test_start} to {report.last_test_prediction_date}</p>
@@ -487,7 +654,7 @@ function Methodology() {
             rows={comparisonModels.map(([key]) => ({
               label: key, estimate: report.test[key].roc_auc, interval: report.test[key].roc_auc_ci95,
             }))} />
-                <div className="historical-table-scroll">
+                <div className="historical-table-scroll" tabIndex={0} role="region" aria-label="Historical evaluation table">
             <table className="historical-table">
               <caption>Model performance on the historical test period</caption>
               <thead><tr><th scope="col">Model</th><th scope="col">Inputs</th>{metricColumns.map(([key, label]) => <th scope="col" key={key}>{label}</th>)}</tr></thead>
@@ -499,7 +666,7 @@ function Methodology() {
           </div>
           <details className="methodology-details">
             <summary>Per-model intervals and confusion matrices</summary>
-            <div className="historical-table-scroll"><table className="historical-table">
+            <div className="historical-table-scroll" tabIndex={0} role="region" aria-label="Historical evaluation table"><table className="historical-table">
               <caption>95% confidence intervals and counts by actual class</caption>
               <thead><tr><th scope="col">Model</th><th scope="col">ROC-AUC interval</th><th scope="col">Balanced accuracy interval</th>
                 <th scope="col">Actual down/flat · predicted down/flat, up</th><th scope="col">Actual up · predicted down/flat, up</th></tr></thead>
@@ -513,11 +680,13 @@ function Methodology() {
               })}</tbody>
             </table></div>
           </details>
-          <h3>Statistical Uncertainty</h3>
+          <details className="methodology-details">
+            <summary>Paired model comparisons and uncertainty</summary>
+          <h3>Statistical uncertainty</h3>
           <p>Paired ROC-AUC differences use E0 as the reference. The 95% intervals quantify uncertainty on the historical test period.</p>
           <EvaluationPlot reference={0} referenceLabel="0.00"
             rows={report.paired.map((row) => ({ label: `${row.model} vs. ${row.reference}`, estimate: row.delta_roc_auc, interval: row.ci95 }))} />
-          <div className="historical-table-scroll">
+          <div className="historical-table-scroll" tabIndex={0} role="region" aria-label="Historical evaluation table">
             <table className="historical-table">
               <caption>Paired differences against E0</caption>
               <thead><tr><th scope="col">Comparison</th><th scope="col">Δ ROC-AUC</th><th scope="col">95% interval</th><th scope="col">p-value</th><th scope="col">Replicates</th></tr></thead>
@@ -528,10 +697,11 @@ function Methodology() {
             </table>
           </div>
           <p>Both paired intervals include zero. Sentiment did not demonstrate a reliable predictive improvement on this historical test period.</p>
+          </details>
         </>}
       </section>
-      <section className="price-chart-panel methodology-panel">
-        <h2>Explainability and Limitations</h2>
+      <section className="methodology-panel">
+        <h2>Explainability and limitations</h2>
         <p>Individual SHAP contributions show how the observed features shift a prediction in raw log-odds relative to the baseline. They cannot establish causation.</p>
         {evaluation.data && <ul>{evaluation.data.research_limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>}
         <p>The models have limited historical predictive reliability and are intended for academic decision support.</p>
@@ -540,41 +710,73 @@ function Methodology() {
   );
 }
 
-export default function App() {
-  const [activePage, setActivePage] = useState('Overview');
-  const health = useApi('/health');
-  const universe = useApi(activePage === 'Stock Analysis' || activePage === 'News & Sentiment' ? '/stocks' : null);
-  function navigate(page) {
-    setActivePage(page);
-    document.querySelector('main')?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
-  }
-
-  return (
-    <div className="app-layout">
-      <a className="skip-link" href="#main-content">Skip to content</a>
-      <aside className="sidebar">
-        <div className="logo"><span className="logo-icon"><Icon path="M3 17l5-5 4 3 8-9M15 6h5v5" /></span><span>MarketSense</span></div>
-        <nav className="sidebar-nav" aria-label="Main navigation">{menuItems.map(({ icon, name }) => (
-          <button key={name} className={`nav-item ${activePage === name ? 'active' : ''}`} aria-current={activePage === name ? 'page' : undefined}
-            onClick={() => navigate(name)}><span className="nav-icon"><Icon path={icon} /></span>{name}</button>
-        ))}</nav>
-        <div className="sidebar-footer"><strong>PSX research workspace</strong><small>Academic decision support</small></div>
-      </aside>
-      <main className="main-content" id="main-content" tabIndex={-1} aria-label={activePage}>
-        <header className="topbar">
-          <span className="breadcrumb">PSX / {activePage}</span>
-          {health.data && <span className={health.data.database_available ? 'market-tag' : 'market-tag unavailable'}>
-            {health.data.database_available ? 'Data connected' : 'Data unavailable'}
-          </span>}
-        </header>
-        {activePage === 'Overview' && <Overview health={health} onExplore={() => navigate('Stock Analysis')} />}
-        {activePage === 'Stock Analysis' && <StockAnalysis universe={universe} health={health} />}
-        {activePage === 'News & Sentiment' && <NewsSentiment universe={universe} />}
-        {activePage === 'Methodology' && <Methodology />}
-      </main>
-    </div>
-  );
+function currentLocation() {
+  return (window.location.pathname.replace(/\/+$/, '') || '/') + window.location.search;
 }
 
+export default function App() {
+  const [location, setLocation] = useState(currentLocation);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [path, search] = location.split('?');
+  const activePage = menuItems.find((item) => item.href === path);
+  const selection = new URLSearchParams(search).get('symbol')?.trim().toUpperCase();
+  const health = useApi(path === '/market' || path === '/stocks' ? '/health' : null);
+  const universe = useApi(['/', '/market', '/stocks', '/news'].includes(path) ? '/stocks' : null);
 
+  useEffect(() => {
+    const onPop = () => { setLocation(currentLocation()); setMenuOpen(false); };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  useEffect(() => {
+    document.title = activePage ? activePage.name + ' | MarketSense' : 'MarketSense | PSX Research';
+  }, [activePage]);
+
+  function navigate(href, focus = true) {
+    if (currentLocation() !== href) {
+      window.history.pushState(null, '', href);
+      setLocation(currentLocation());
+    }
+    setMenuOpen(false);
+    if (focus) {
+      window.scrollTo(0, 0);
+      document.getElementById('main-content')?.focus({ preventScroll: true });
+    }
+  }
+
+  function followInternal(event) {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const href = event.target.closest('a')?.getAttribute('href');
+    if (!href || !/^\/(?!\/)/.test(href)) return;
+    event.preventDefault();
+    navigate(href);
+  }
+
+  return <div className="app-layout" onClick={followInternal}>
+    <a className="skip-link" href="#main-content">Skip to content</a>
+    <header className="site-header">
+      <div className="site-header-inner">
+        <a className="logo" href="/" aria-label="MarketSense home"><span className="logo-icon"><Icon path="M3 17l5-5 4 3 8-9M15 6h5v5" /></span>MarketSense</a>
+        <button className="secondary-btn menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="main-navigation" onClick={() => setMenuOpen(!menuOpen)}>
+          <Icon path={menuOpen ? 'M6 6l12 12M18 6L6 18' : 'M4 6h16M4 12h16M4 18h16'} /> Menu
+        </button>
+        <nav id="main-navigation" className={menuOpen ? 'site-nav open' : 'site-nav'} aria-label="Main navigation">
+          {menuItems.map(({ name, href }) => <a key={href} href={href} aria-current={path === href ? 'page' : undefined}>{name}</a>)}
+        </nav>
+      </div>
+    </header>
+    <main className="main-content" id="main-content" tabIndex={-1}>
+      {path === '/' && <Landing universe={universe} navigate={navigate} />}
+      {path === '/market' && <Overview health={health} universe={universe} />}
+      {path === '/stocks' && <StockAnalysis universe={universe} health={health} selection={selection} navigate={navigate} />}
+      {path === '/news' && <NewsSentiment universe={universe} />}
+      {path === '/methodology' && <Methodology />}
+      {path !== '/' && !activePage && <div className="dashboard-content"><h1>Page unavailable</h1><p><a href="/">Return to MarketSense</a></p></div>}
+    </main>
+    <footer className="site-footer"><div className="site-footer-inner">
+      <div><strong>MarketSense</strong><p>FYP-I academic research project for the Pakistan Stock Exchange.</p><p>For education and research. No investment advice.</p></div>
+      <nav aria-label="Footer navigation">{menuItems.map(({ name, href }) => <a key={href} href={href}>{name}</a>)}</nav>
+    </div></footer>
+  </div>;
+}

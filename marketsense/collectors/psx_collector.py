@@ -27,6 +27,7 @@ from marketsense.db.connection import insert_ignore_duplicates
 from marketsense.db.models import PriceHistory, Stock
 from marketsense.api_data import completed_through
 from marketsense.collectors.price_validation import clean_price_frame
+from marketsense.stock_universe import EXCLUDED_OPERATIONAL_SYMBOLS
 
 log = logging.getLogger(__name__)
 
@@ -158,6 +159,8 @@ class PSXCollector:
 
         if not raw:
             raise ValueError("Empty stock symbol")
+        if raw in EXCLUDED_OPERATIONAL_SYMBOLS:
+            return raw
 
         canonical_symbols = self._load_canonical_symbols()
 
@@ -313,6 +316,7 @@ class PSXCollector:
             df["symbol"].notna()
             & (df["symbol"] != "")
             & (df["symbol"] != "NAN")
+            & ~df["symbol"].isin(EXCLUDED_OPERATIONAL_SYMBOLS)
         ].copy()
 
         # Canonical symbol must be unique.
@@ -440,7 +444,7 @@ class PSXCollector:
                 Stock.is_kse100
             )
 
-        stocks = list(self.session.scalars(q))
+        stocks = list(self.session.scalars(q.where(Stock.symbol.not_in(EXCLUDED_OPERATIONAL_SYMBOLS))))
 
         report = CollectionReport(
             requested=len(stocks),
@@ -568,7 +572,7 @@ class PSXCollector:
 
                 report.failed[
                     stock.symbol
-                ] = f"{type(exc).__name__}: {exc}"
+                ] = type(exc).__name__
 
                 log.error(
                     "%s: %s",
@@ -581,7 +585,7 @@ class PSXCollector:
 
                 report.failed[
                     stock.symbol
-                ] = f"{type(exc).__name__}: {exc}"
+                ] = type(exc).__name__
 
                 log.exception(
                     "%s: unexpected error",

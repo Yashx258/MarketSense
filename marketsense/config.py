@@ -17,7 +17,10 @@ def _require(name: str) -> str:
 
 def database_url() -> str:
     if os.getenv("DATABASE_URL"):
-        return os.environ["DATABASE_URL"]
+        url = os.environ["DATABASE_URL"]
+        if url.startswith("postgres://"):
+            return "postgresql://" + url.removeprefix("postgres://")
+        return url
     user, pw = _require("DB_USER"), _require("DB_PASSWORD")
     host, port = os.getenv("DB_HOST", "localhost"), os.getenv("DB_PORT", "5432")
     name = _require("DB_NAME")

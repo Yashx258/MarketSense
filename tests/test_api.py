@@ -1,4 +1,4 @@
-﻿import json
+import json
 import shutil
 from datetime import timedelta, timezone
 
@@ -84,7 +84,7 @@ def get(client, route, **params):
 
 
 def test_stock_history_and_schema(client):
-    assert [row["symbol"] for row in get(client, "stocks").json()] == ["AAA", "BBB", "EMPTY"]
+    assert [row["symbol"] for row in get(client, "stocks").json()] == ["AAA"]
     detail = get(client, "stocks/aaa").json()
     assert detail["trading_date"] == str(PRIOR) and detail["latest_close"] != 900
     assert get(client, "stocks/EMPTY").json()["change"] is None
@@ -97,7 +97,7 @@ def test_stock_history_and_schema(client):
     assert [row["date"] for row in year] == [str(day) for day in DAYS[:-1].date]
     assert get(client, "stocks/AAA/history", timeframe="2M").status_code == 422
     overview = get(client, "overview").json()
-    assert overview["stocks_tracked"] == 3
+    assert overview["stocks_tracked"] == 1
     assert overview["market_breadth"]["advancing"] == 1
     assert overview["kse100"] == {"status": "unavailable", "value": None, "change_percent": None}
     definitions = client.get("/openapi.json").json()["components"]["schemas"]
@@ -242,3 +242,17 @@ def test_database_failure_and_cors(client, monkeypatch):
     cors = client.options("/api/v1/stocks", headers={
         "Origin": "https://marketsense-fyp.vercel.app", "Access-Control-Request-Method": "GET"})
     assert cors.status_code == 200
+
+
+def test_verified_temporary_symbols_are_outside_operational_universe(client, engine):
+    with Session(engine) as db:
+        db.add(Stock(stock_id=4, symbol="LUCKXD", status="active"))
+        db.flush()
+        db.add(PriceHistory(stock_id=4, trading_date=FINAL, close=20, created_at=closing_time(FINAL)))
+        db.commit()
+    assert [row["symbol"] for row in get(client, "stocks").json()] == ["AAA"]
+    assert get(client, "overview").json()["latest_market_session"] == str(PRIOR)
+    assert get(client, "predictions/LUCKXD").status_code == 404
+    assert get(client, "stocks/LUCKXD").status_code == 404
+    with Session(engine) as db:
+        assert db.get(Stock, 4).symbol == "LUCKXD"

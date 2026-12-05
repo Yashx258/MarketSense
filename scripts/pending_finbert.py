@@ -4,12 +4,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
 from sqlalchemy import select
 
-from marketsense.db.connection import insert_ignore_duplicates, session_scope
+from marketsense.db.connection import insert_ignore_duplicates, refresh_lock, session_scope
 from marketsense.db.models import NewsArticle as News, SentimentFeature as Score
 from marketsense.features.model_b import VARIANTS
 from marketsense.sentiment.processor import MODEL_NAME, VERIFIED_MAX_LENGTH, VERIFIED_REVISION, SentimentScores
@@ -47,14 +48,26 @@ def cohort(session, ids=None, limit=None):
     return normalize_timestamps(frame), {article.news_id: article.stock_id for article in articles}
 
 
-def export_pending(session, output, limit=None):
+def export_pending_batch(session, output, limit=None, previous=None):
     frame, _ = cohort(session, limit=limit)
     if frame.empty:
-        return 0
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("xb") as stream:
-        frame.to_parquet(stream, index=False)
-    return len(frame)
+        return 0, None
+    if previous is not None:
+        try:
+            existing = normalize_timestamps(pd.read_parquet(previous))
+            if frame.equals(existing):
+                return len(frame), previous
+        except (OSError, ValueError, KeyError):
+            # An unreadable old batch does not prevent publishing a fresh snapshot.
+            pass
+    from scripts.parquet_output import write_parquet
+    write_parquet(frame, output)
+    return len(frame), output
+
+
+def export_pending(session, output, limit=None):
+    count, _ = export_pending_batch(session, output, limit)
+    return count
 
 
 def import_pending(session, original, results, input_hash):
@@ -73,11 +86,19 @@ def import_pending(session, original, results, input_hash):
     live, stock_ids = cohort(session, ids)
     pd.testing.assert_frame_equal(original, live)
 
+    available_at = datetime.now(timezone.utc)
+    scored_at = None
+    if "scored_at_utc" in results:
+        times = pd.to_datetime(results["scored_at_utc"], utc=True, errors="raise")
+        if times.isna().any() or times.nunique() != 1 or times.iloc[0] > available_at:
+            raise ValueError("Invalid scoring timestamp.")
+        scored_at = times.iloc[0].isoformat()
     rows = []
     for variant, prefix in VARIANTS.items():
         for news_id, pos, neu, neg in results[["news_id", f"{prefix}_pos", f"{prefix}_neu", f"{prefix}_neg"]].itertuples(index=False):
             rows.append(dict(news_id=news_id, stock_id=stock_ids[news_id], model_name=MODEL_NAME,
-                             text_variant=variant, sentiment_label=SentimentScores(pos, neu, neg).label,
+                             text_variant=variant, processed_at=available_at,
+                             sentiment_label=SentimentScores(pos, neu, neg).label,
                              **dict(zip(SCORE_COLUMNS, (pos, neu, neg), strict=True))))
     inserted = insert_ignore_duplicates(session, Score, rows, KEY)
     stored = {(row.news_id, row.text_variant): row for row in session.scalars(
@@ -88,7 +109,8 @@ def import_pending(session, original, results, input_hash):
         if (actual is None or actual.sentiment_label != row["sentiment_label"]
                 or any(abs(float(getattr(actual, key)) - row[key]) > 5.00001e-6 for key in SCORE_COLUMNS)):
             raise ValueError("Existing or inserted scores differ at database precision; batch rolled back.")
-    return dict(verified_articles=len(ids), verified_scores=len(rows), inserted_scores=inserted)
+    return dict(verified_articles=len(ids), verified_scores=len(rows), inserted_scores=inserted,
+                scored_at_utc=scored_at)
 
 
 def main():
@@ -101,15 +123,25 @@ def main():
     load.add_argument("input", type=Path)
     load.add_argument("scored", type=Path)
     args = parser.parse_args()
-    with session_scope() as session:
-        if args.command == "export":
-            if args.limit is not None and args.limit < 1:
-                parser.error("--limit must be positive")
-            result = dict(pending_exported=export_pending(session, args.output, args.limit))
-        else:
-            result = import_pending(session, pd.read_parquet(args.input), pd.read_parquet(args.scored), checksum(args.input))
-    print(json.dumps(result))
+    if args.command == "export" and args.limit is not None and args.limit < 1:
+        parser.error("--limit must be positive")
+    started = datetime.now(timezone.utc)
+    report = dict(action=args.command, started_at=started, status="ok")
+    try:
+        with refresh_lock("sentiment"), session_scope() as session:
+            if args.command == "export":
+                result = dict(pending_exported=export_pending(session, args.output, args.limit))
+            else:
+                result = import_pending(
+                    session, pd.read_parquet(args.input), pd.read_parquet(args.scored), checksum(args.input)
+                )
+        report.update(result)
+    except Exception as exc:
+        report.update(status="failed", reason=type(exc).__name__)
+    report["completed_at"] = datetime.now(timezone.utc)
+    print(json.dumps(report, default=str))
+    return int(report["status"] == "failed")
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

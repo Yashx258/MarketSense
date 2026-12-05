@@ -2,7 +2,7 @@
 from __future__ import annotations
 from contextlib import contextmanager
 from typing import Iterable, Iterator, Sequence
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from marketsense.config import database_url
@@ -16,8 +16,30 @@ def get_engine(url: str | None = None) -> Engine:
     if url is not None:
         return create_engine(url, future=True)
     if _engine is None:
-        _engine = create_engine(database_url(), pool_pre_ping=True, future=True)
+        url = database_url()
+        options = {"connect_timeout": 10} if url.startswith("postgresql") else {}
+        _engine = create_engine(url, pool_pre_ping=True, future=True, connect_args=options)
     return _engine
+
+
+class RefreshBusy(RuntimeError):
+    """Another refresh process owns the operation's database lock."""
+
+
+@contextmanager
+def refresh_lock(operation: str) -> Iterator[None]:
+    """Hold a session lock across the collector's individual commits."""
+    keys = {"market": 1, "news": 2, "sentiment": 3, "daily": 4}
+    with get_engine().connect() as connection:
+        connection = connection.execution_options(isolation_level="AUTOCOMMIT")
+        # Closing this detached connection releases the lock even on failure.
+        connection.detach()
+        acquired = connection.scalar(
+            text("SELECT pg_try_advisory_lock(1297302862, :key)"), {"key": keys[operation]}
+        )
+        if not acquired:
+            raise RefreshBusy(operation)
+        yield
 
 
 @contextmanager

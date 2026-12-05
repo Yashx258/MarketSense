@@ -1,6 +1,6 @@
-﻿import {
+import {
   AreaChart, Area, LineChart, Line, ComposedChart, Bar, XAxis, YAxis,
-  CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer, Cell,
+  CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer, Cell, Pie, PieChart,
 } from 'recharts';
 
 const grid = { stroke: 'var(--border)', strokeDasharray: '3 5', vertical: false };
@@ -9,7 +9,7 @@ const tooltipStyle = { background: 'var(--raised)', border: '1px solid var(--lin
 const priceFields = [
   ['open', 'Open'], ['high', 'High'], ['low', 'Low'], ['close', 'Close'], ['volume', 'Volume'],
 ];
-const formatted = (value) => value?.toFixed(2) ?? 'Unavailable';
+const formatted = (value) => value?.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?? 'Unavailable';
 const compact = new Intl.NumberFormat('en-PK', { notation: 'compact', maximumFractionDigits: 1 });
 const sessionDay = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 const dateTick = (value) => sessionDay.format(new Date(value));
@@ -20,7 +20,7 @@ function PriceTooltip({ active, payload }) {
   if (!active || !row) return null;
   return (
     <div className="price-tooltip" style={tooltipStyle}>
-      <strong>{row.date}</strong>
+      <strong>{dateTick(row.date)} · Completed session</strong>
       {priceFields.map(([key, label]) => (
         <div key={key}><span>{label}</span><b>{fieldValue(row, key)}</b></div>
       ))}
@@ -58,7 +58,7 @@ export function PriceChart({ data }) {
           <XAxis dataKey="date" hide />
           <YAxis {...axis} tickCount={3} tickFormatter={(value) => compact.format(value)} width={48} orientation="right" />
           <Tooltip content={<PriceTooltip />} />
-          <Bar dataKey="volume" fill="var(--blue)" fillOpacity={0.56} maxBarSize={15} isAnimationActive={false} />
+          <Bar dataKey="volume" fill="var(--volume)" fillOpacity={0.8} maxBarSize={15} isAnimationActive={false} />
         </ComposedChart>
       </ResponsiveContainer>
     </div>
@@ -87,7 +87,7 @@ export function TechnicalCharts({ data }) {
   return (
     <>
       <div className="technical-summary">
-        <div className="summary-heading"><h2>Technical Snapshot</h2></div>
+        <div className="summary-heading"><h2>Technical indicators</h2></div>
         <div className="technical-summary-grid">{snapshot.map(([label, value, status]) => (
           <div className="technical-summary-card" key={label}>
             <div className="technical-card-label">{label}</div>
@@ -95,9 +95,6 @@ export function TechnicalCharts({ data }) {
             <div className="technical-card-status">{status}</div>
           </div>
         ))}</div>
-      </div>
-      <div className="indicators-heading">
-        <h2>Technical Indicators</h2><p>Indicators calculated from completed PSX sessions. Gaps indicate unavailable values.</p>
       </div>
       <div className="indicators-grid">
         <section className="indicator-panel">
@@ -107,10 +104,10 @@ export function TechnicalCharts({ data }) {
           </div>
           {data.some((row) => row.rsi != null) ? <div className="indicator-chart">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={data}>
+              <LineChart accessibilityLayer aria-label="Relative strength index by session" data={data}>
                 <CartesianGrid {...grid} />
                 <XAxis dataKey="date" {...axis} tickFormatter={dateTick} minTickGap={22} />
-                <YAxis {...axis} domain={[0, 100]} ticks={[0, 30, 50, 70, 100]} width={35} />
+                <YAxis {...axis} domain={[0, 100]} ticks={[0, 30, 50, 70, 100]} width={48} orientation="right" />
                 <Tooltip contentStyle={tooltipStyle} formatter={(value) => [formatted(value), 'RSI']} />
                 <ReferenceLine y={70} stroke="var(--negative)" strokeDasharray="5 5" />
                 <ReferenceLine y={30} stroke="var(--positive)" strokeDasharray="5 5" />
@@ -128,10 +125,10 @@ export function TechnicalCharts({ data }) {
           {data.some((row) => row.macd != null) ? <>
             <div className="indicator-chart">
               <ResponsiveContainer width="100%" height="100%">
-                <ComposedChart data={data}>
+                <ComposedChart accessibilityLayer aria-label="MACD, signal and histogram by session" data={data}>
                   <CartesianGrid {...grid} />
                   <XAxis dataKey="date" {...axis} tickFormatter={dateTick} minTickGap={22} />
-                  <YAxis {...axis} width={45} />
+                  <YAxis {...axis} width={48} orientation="right" />
                   <Tooltip contentStyle={tooltipStyle} formatter={(value) => formatted(value)} />
                   <ReferenceLine y={0} stroke="var(--muted)" strokeDasharray="4 4" />
                   <Bar dataKey="histogram" name="Histogram" fillOpacity={0.55} maxBarSize={10} isAnimationActive={false}>
@@ -148,4 +145,18 @@ export function TechnicalCharts({ data }) {
       </div>
     </>
   );
+}
+
+
+export function SentimentDonut({ items }) {
+  return <div className="sentiment-donut" aria-hidden="true">
+    <ResponsiveContainer width="100%" height="100%">
+      <PieChart accessibilityLayer={false}>
+        <Pie data={items} dataKey="value" nameKey="name" innerRadius="57%" outerRadius="84%"
+          stroke="var(--panel)" isAnimationActive={false}>
+          {items.map(({ name, color }) => <Cell key={name} fill={color} />)}
+        </Pie>
+      </PieChart>
+    </ResponsiveContainer>
+  </div>;
 }

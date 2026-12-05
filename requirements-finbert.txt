@@ -1,0 +1,4 @@
+# Install PyTorch separately using the platform's CPU wheel index or the existing Colab runtime.
+pandas>=2.0,<4
+pyarrow>=14
+transformers>=4.30,<5

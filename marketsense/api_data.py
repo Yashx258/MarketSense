@@ -11,6 +11,7 @@ from marketsense.db.models import NewsArticle as News, NewsArticleStock as Link
 from marketsense.db.models import PriceHistory as Price, SentimentFeature as Score, Stock
 from marketsense.sentiment.features import PKT
 from marketsense.sentiment.processor import MODEL_NAME
+from marketsense.stock_universe import EXCLUDED_OPERATIONAL_SYMBOLS
 
 CUTOFF = time(17)
 OHLCV = ["open", "high", "low", "close", "volume"]
@@ -45,8 +46,20 @@ def complete_prices(session, through, price=Price):
                 or_(local_date != price.trading_date, local_time >= cutoff))
 
 
+def regular_stock():
+    return Stock.symbol.not_in(EXCLUDED_OPERATIONAL_SYMBOLS)
+
+
+def tracked_stock(session, through):
+    history = select(Price.stock_id).where(
+        Price.stock_id == Stock.stock_id, complete_prices(session, through)
+    ).exists()
+    return and_(regular_stock(), history)
+
+
 def calendar(session, through, limit=None):
-    query = (select(Price.trading_date).where(complete_prices(session, through))
+    query = (select(Price.trading_date).join(Stock, Stock.stock_id == Price.stock_id)
+             .where(regular_stock(), complete_prices(session, through))
              .distinct().order_by(Price.trading_date.desc()).limit(limit))
     return list(reversed(session.scalars(query).all()))
 
@@ -70,7 +83,8 @@ def breadth(session, dates):
     if not dates:
         return result
     previous = aliased(Price)
-    query = (select(Price.close, previous.close).where(Price.trading_date == dates[-1],
+    query = (select(Price.close, previous.close).join(Stock, Stock.stock_id == Price.stock_id)
+             .where(regular_stock(), Price.trading_date == dates[-1],
              complete_prices(session, dates[-1])).outerjoin(previous, and_(
                  previous.stock_id == Price.stock_id, previous.trading_date == result["comparison_session"],
                  complete_prices(session, dates[-1], previous),
