@@ -1,0 +1,40 @@
+﻿:root {
+  color-scheme: dark;
+  --canvas: #090d14;
+  --rail: #0d121c;
+  --panel: #111926;
+  --raised: #171f2e;
+  --border: #293547;
+  --line: #46566c;
+  --text: #f1f5fa;
+  --muted: #a7b4c7;
+  --accent: #78dcad;
+  --positive: #72d8a8;
+  --negative: #ff929c;
+  --neutral: #edc779;
+  --blue: #91b8fb;
+  --radius: 8px;
+  --gutter: clamp(16px, 3vw, 40px);
+  --mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  font: 400 15px/1.55 Inter, "Segoe UI", system-ui, sans-serif;
+  background: var(--canvas);
+  color: var(--text);
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; min-height: 100dvh; }
+h1, h2, h3, h4, p, dl, dd { margin: 0; }
+h1, h2, h3 { line-height: 1.14; text-wrap: balance; }
+h1 { font-size: clamp(2rem, 4vw, 3.45rem); letter-spacing: -.055em; font-weight: 690; }
+h2 { font-size: 1.32rem; letter-spacing: -.025em; }
+h3 { font-size: 1.06rem; }
+h4 { font-size: .96rem; }
+p { color: var(--muted); }
+a { color: var(--blue); text-underline-offset: .2em; }
+button, input, select { font: inherit; }
+button, summary { cursor: pointer; }
+button { touch-action: manipulation; }
+button:disabled { cursor: default; opacity: .55; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+::selection { background: var(--accent); color: var(--canvas); }
