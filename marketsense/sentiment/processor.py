@@ -24,6 +24,8 @@ from marketsense.sentiment.text_hygiene import clean_article_text
 log = logging.getLogger(__name__)
 
 MODEL_NAME = "ProsusAI/finbert"
+VERIFIED_REVISION = "0bc2ac10dda6929bcb1f77ccc43c7ec5c424f031"
+VERIFIED_MAX_LENGTH = 512
 LEGACY_VARIANT = "legacy_full_text"
 LABELS = ("positive", "neutral", "negative")
 

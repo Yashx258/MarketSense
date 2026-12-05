@@ -43,3 +43,13 @@ def clean_article_text(text: str) -> str:
                 break
         else:
             return text
+
+
+def clean_lead_text(body: str | None) -> str | None:
+    """Return the first usable stored paragraph after cleaning publisher footers."""
+    cleaned = clean_article_text((body or "").strip())
+    for paragraph in cleaned.splitlines():
+        lead = " ".join(clean_article_text(paragraph.strip()).split())
+        if lead:
+            return lead
+    return None

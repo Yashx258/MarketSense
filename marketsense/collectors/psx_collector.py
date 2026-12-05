@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -24,7 +25,8 @@ from sqlalchemy.orm import Session
 from marketsense.config import Settings
 from marketsense.db.connection import insert_ignore_duplicates
 from marketsense.db.models import PriceHistory, Stock
-from marketsense.preprocessing.clean import clean_price_frame
+from marketsense.api_data import completed_through
+from marketsense.collectors.price_validation import clean_price_frame
 
 log = logging.getLogger(__name__)
 
@@ -53,6 +55,8 @@ class CollectionReport:
 
     # raw symbol -> canonical symbol
     normalized_symbols: dict[str, str] = field(default_factory=dict)
+    fetched_rows: dict[str, int] = field(default_factory=dict)
+    skipped: dict[str, str] = field(default_factory=dict)
 
     def summary(self) -> str:
         lines = [
@@ -405,6 +409,8 @@ class PSXCollector:
         symbols: list[str] | None = None,
         start: str | None = None,
         end: str | None = None,
+        *,
+        start_by_symbol: dict[str, str] | None = None,
     ) -> CollectionReport:
         """Fetch OHLCV and insert new rows.
 
@@ -419,7 +425,9 @@ class PSXCollector:
         # If symbols were explicitly supplied, normalize them first.
         requested_mapping: dict[str, str] = {}
 
-        if symbols:
+        if start_by_symbol is not None:
+            q = select(Stock).where(Stock.symbol.in_(start_by_symbol)).order_by(Stock.symbol)
+        elif symbols:
             normalized_symbols, requested_mapping = (
                 self._normalize_symbol_list(symbols)
             )
@@ -444,10 +452,20 @@ class PSXCollector:
         )
 
         start = start or self.settings.price_start_date
+        completed = completed_through(datetime.now(timezone.utc)).isoformat()
+        end = min(end, completed) if end else completed
 
-        from psxdata.exceptions import PSXDataError
+        from psxdata.exceptions import PSXConnectionError, PSXDataError
+        failed_transport = 0
 
         for stock in stocks:
+            if start_by_symbol is not None and failed_transport >= 3:
+                report.skipped[stock.symbol] = "provider connection failed three times consecutively"
+                continue
+            stock_start = start_by_symbol[stock.symbol] if start_by_symbol is not None else start
+            if stock_start > end:
+                report.skipped[stock.symbol] = "no dates within the completed session range"
+                continue
             try:
                 last = self.session.scalar(
                     select(
@@ -463,9 +481,11 @@ class PSXCollector:
                 # Fetch using the canonical symbol.
                 raw = self.psx.stocks(
                     stock.symbol,
-                    start=start,
+                    start=stock_start,
                     end=end,
+                    **({"cache": False} if start_by_symbol is not None else {}),
                 )
+                failed_transport = 0
 
                 if raw is None or raw.empty:
                     report.no_data.append(stock.symbol)
@@ -476,7 +496,7 @@ class PSXCollector:
                     )
                     continue
 
-                result = clean_price_frame(raw)
+                result = clean_price_frame(raw, start=stock_start, end=end)
 
                 if result.rejected:
                     report.rejected_rows[
@@ -531,6 +551,7 @@ class PSXCollector:
                 report.succeeded[
                     stock.symbol
                 ] = inserted
+                report.fetched_rows[stock.symbol] = len(rows)
 
                 log.info(
                     "%s: %d clean rows, %d new "
@@ -543,6 +564,7 @@ class PSXCollector:
 
             except PSXDataError as exc:
                 self.session.rollback()
+                failed_transport = failed_transport + 1 if isinstance(exc, PSXConnectionError) else 0
 
                 report.failed[
                     stock.symbol

@@ -1,0 +1,5 @@
+-r requirements-api.txt
+psxdata>=1.1.1
+pyarrow>=14
+requests>=2.31
+feedparser>=6.0

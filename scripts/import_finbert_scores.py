@@ -18,11 +18,11 @@ SCORE_COLUMNS = ["positive_score", "neutral_score", "negative_score"]
 KEY = ["news_id", "model_name", "text_variant"]
 
 
-def validate_scores(frame: pd.DataFrame) -> None:
+def validate_scores(frame: pd.DataFrame, expected_rows: int = EXPECTED_ROWS) -> None:
     ids = frame["news_id"]
-    if (len(frame) != EXPECTED_ROWS or ids.isna().any() or not ids.is_unique
+    if (len(frame) != expected_rows or ids.isna().any() or not ids.is_unique
             or not pd.api.types.is_integer_dtype(ids)):
-        raise ValueError(f"Expected {EXPECTED_ROWS:,} rows with unique integer news IDs.")
+        raise ValueError(f"Expected {expected_rows:,} rows with unique integer news IDs.")
     for prefix in VARIANTS.values():
         pos, neu, neg, net = frame[
             [f"{prefix}_{suffix}" for suffix in ("pos", "neu", "neg", "net_sentiment")]

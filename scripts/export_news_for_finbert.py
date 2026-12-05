@@ -10,7 +10,7 @@ from pyarrow import parquet
 from sqlalchemy import text
 
 from marketsense.db.connection import get_engine
-from marketsense.sentiment.text_hygiene import clean_article_text
+from marketsense.sentiment.text_hygiene import clean_article_text, clean_lead_text
 
 EXPECTED_ROWS = 8_149
 OUTPUT = Path(__file__).resolve().parents[1] / "data/finbert/finbert_input_8149.parquet"
@@ -42,14 +42,7 @@ QUERY = text("""
 
 def clean_scoring_text(headline: str, body: str | None) -> tuple[str, str]:
     headline = " ".join(clean_article_text(headline.strip()).split())
-    body = clean_article_text((body or "").strip())
-    # Stored HTML paragraphs are newline-separated. A flattened body has one
-    # paragraph available. Clean the whole body first to remove multi-line footers.
-    for paragraph in body.splitlines():
-        lead = " ".join(clean_article_text(paragraph.strip()).split())
-        if lead:
-            return headline, " ".join(filter(None, (headline, lead)))
-    return headline, headline
+    return headline, " ".join(filter(None, (headline, clean_lead_text(body))))
 
 
 def main() -> None:

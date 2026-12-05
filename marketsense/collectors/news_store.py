@@ -343,9 +343,13 @@ def _insert_article(session: Session, row: dict) -> int | None:
     return session.execute(insert(NewsArticle).values(**row).returning(NewsArticle.news_id)).scalar_one()
 
 
-def store_news(session: Session, items: list[NewsItem], index: StockIndex | None = None, batch_id: int | None = None,) -> StoreReport:
+def store_news(session: Session, items: list[NewsItem], index: StockIndex | None = None,
+               batch_id: int | None = None, *, retrieved_at: datetime | None = None) -> StoreReport:
     """Persist items idempotently. Caller owns the transaction (use `session_scope`). Safe to re-run."""
     rep = StoreReport(received=len(items))
+    retrieval = _to_utc(retrieved_at)
+    if retrieved_at is not None and retrieval is None:
+        raise ValueError("retrieved_at must identify a timezone-aware fetch time.")
     index = index or build_stock_index(session)
     seen: set[tuple] = set()
 
@@ -397,6 +401,7 @@ def store_news(session: Session, items: list[NewsItem], index: StockIndex | None
             doc_type=getattr(it, "doc_type", None) or "news",
             source_record_id=it.source_record_id,
             import_batch_id=batch_id,
+            **({"retrieved_at": retrieval} if retrieval is not None else {}),
             **relevance.article_fields(),
         )
         news_id = _insert_article(session, row)

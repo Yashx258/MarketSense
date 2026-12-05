@@ -141,15 +141,17 @@ class RssNewsCollector(NewsCollector):
     def _published(self, entry) -> datetime | None:
         """Aware UTC datetime, or None. Never guesses a zone for naive strings; rejects future-dated items."""
         dt = None
-        raw = entry.get("published") or entry.get("updated")
+        raw = entry.get("published")
         if raw:
             try:
                 dt = parsedate_to_datetime(raw)
             except (TypeError, ValueError):
                 dt = None
             if dt is not None and dt.tzinfo is None:
-                dt = None
-        if dt is None and entry.get("published_parsed"):          # non-RFC822 formats (feedparser normalises to UTC)
+                return None
+        if (dt is None and entry.get("published_parsed") and raw
+                and re.search(r"(?:Z|[+-]\d{2}:?\d{2}|\b(?:GMT|UTC))\s*$", raw, re.I)
+                and re.search(r"\d{2}:\d{2}", raw)):
             dt = datetime.fromtimestamp(calendar.timegm(entry["published_parsed"]), tz=timezone.utc)
         if dt is None:
             return None
