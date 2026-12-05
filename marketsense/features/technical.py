@@ -101,14 +101,17 @@ def compute_indicators(prices: pd.DataFrame) -> pd.DataFrame:
 
 
 
-def calculate_and_store(session: Session, symbols: list[str] | None = None) -> dict[str, int]:
+def calculate_and_store(session: Session, symbols: list[str] | None = None, *, through=None) -> dict[str, int]:
     q = select(Stock.stock_id, Stock.symbol)
     q = q.where(Stock.symbol.in_([s.upper() for s in symbols])) if symbols else q.where(Stock.is_kse100)
     result: dict[str, int] = {}
     for stock_id, symbol in session.execute(q).all():
-        rows = session.execute(select(PriceHistory.trading_date, PriceHistory.close)
-                               .where(PriceHistory.stock_id == stock_id)
-                               .order_by(PriceHistory.trading_date)).all()
+        query = (select(PriceHistory.trading_date, PriceHistory.close)
+                 .where(PriceHistory.stock_id == stock_id).order_by(PriceHistory.trading_date))
+        if through is not None:
+            from marketsense.api_data import complete_prices
+            query = query.where(complete_prices(session, through))
+        rows = session.execute(query).all()
         if len(rows) < 34:
             log.warning(
                 "%s: only %d price rows; insufficient history "

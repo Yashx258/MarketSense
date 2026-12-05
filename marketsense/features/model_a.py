@@ -74,8 +74,8 @@ def build_calendar(prices: pd.DataFrame, min_coverage: float = 0.5) -> tuple[pd.
     return pd.DatetimeIndex(sorted(keep)), dropped
 
 
-def _features_for_stock(g: pd.DataFrame, cal: pd.DatetimeIndex, horizon: int, max_daily_move: float) -> pd.DataFrame:
-    """g: one stock's rows (index = trading_date). Returns calendar-aligned frame with features + target."""
+def technical_features_for_stock(g: pd.DataFrame, cal: pd.DatetimeIndex) -> pd.DataFrame:
+    """Build training inputs on the market calendar, retaining gaps for label alignment."""
     g = g[g.index.isin(cal)]
     gi = g.reindex(cal[cal >= g.index.min()])           # one row per market session from first listing onward
     c, o, h, l, v = gi["close"], gi["open"], gi["high"], gi["low"], gi["volume"]
@@ -98,12 +98,18 @@ def _features_for_stock(g: pd.DataFrame, cal: pd.DatetimeIndex, horizon: int, ma
     out["macd_pct"] = gi["macd"] / c
     out["macd_signal_pct"] = gi["macd_signal"] / c
     out["macd_hist_pct"] = gi["macd_histogram"] / c
+    return out
 
+
+def _features_for_stock(g: pd.DataFrame, cal: pd.DatetimeIndex, horizon: int, max_daily_move: float) -> pd.DataFrame:
+    """Attach forward outcomes for research dataset construction."""
+    out = technical_features_for_stock(g, cal)
+    c = g["close"].reindex(out.index)
     # --- label: uses the close `horizon` MARKET sessions ahead (OUTCOME, never a feature)
     fwd_close = c.shift(-horizon)
     out[RETURN_COL] = fwd_close / c - 1
     out[TARGET_COL] = (out[RETURN_COL] > 0).astype("Int8").where(out[RETURN_COL].notna())
-    out["label_end_date"] = pd.Series(gi.index, index=gi.index).shift(-horizon)
+    out["label_end_date"] = pd.Series(out.index, index=out.index).shift(-horizon)
 
     # --- raw-price discontinuity flag over the label window (t, t+horizon]
     absr = out["ret_1d"].abs()
