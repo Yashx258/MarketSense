@@ -1,0 +1,80 @@
+{
+  "E0": {
+    "symbol": "ABL",
+    "prediction_timestamp": "2024-10-08T17:00:00+05:00",
+    "horizon_sessions": 5,
+    "predicted_direction": "down_or_flat",
+    "probability_up": 0.5153235793113708,
+    "model_version": "marketsense-v2-e0-xgb-20261203",
+    "model": "E0",
+    "technical_only": true,
+    "shap_baseline": -6.041665983502753e-05,
+    "shap_output_space": "raw_log_odds",
+    "top_shap_features": [
+      {
+        "feature": "rsi",
+        "value": 61.25268192515882,
+        "contribution": 0.030105294659733772
+      },
+      {
+        "feature": "ret_10d",
+        "value": 0.031227305737109745,
+        "contribution": 0.02298782579600811
+      },
+      {
+        "feature": "macd_signal_pct",
+        "value": -0.0012675966802137306,
+        "contribution": -0.01973189227283001
+      },
+      {
+        "feature": "log_volume",
+        "value": 10.353352247940977,
+        "contribution": 0.019322594627738
+      },
+      {
+        "feature": "vol_ratio_5_20",
+        "value": 0.9129608644213368,
+        "contribution": 0.01851789839565754
+      }
+    ]
+  },
+  "B2": {
+    "symbol": "ABL",
+    "prediction_timestamp": "2024-10-08T17:00:00+05:00",
+    "horizon_sessions": 5,
+    "predicted_direction": "up",
+    "probability_up": 0.49606260657310486,
+    "model_version": "marketsense-v2-b2-xgb-20261203",
+    "model": "B2",
+    "technical_only": false,
+    "shap_baseline": 0.0002180711308028549,
+    "shap_output_space": "raw_log_odds",
+    "top_shap_features": [
+      {
+        "feature": "hl_lead_market_neu_5d",
+        "value": 0.3024135294117646,
+        "contribution": -0.05900115147233009
+      },
+      {
+        "feature": "hl_lead_market_neg_5d",
+        "value": 0.36515352941176416,
+        "contribution": 0.028486210852861404
+      },
+      {
+        "feature": "hl_lead_market_neg_1d",
+        "value": 0.46454,
+        "contribution": 0.01426730491220951
+      },
+      {
+        "feature": "hl_lead_market_news_count_3d",
+        "value": 7.0,
+        "contribution": 0.01330843847244978
+      },
+      {
+        "feature": "hl_lead_market_news_count_5d",
+        "value": 17.0,
+        "contribution": -0.012288750149309635
+      }
+    ]
+  }
+}

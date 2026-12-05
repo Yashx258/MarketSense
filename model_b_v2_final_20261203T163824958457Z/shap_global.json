@@ -1,0 +1,299 @@
+{
+  "output_space": "raw_log_odds",
+  "reference_split": "validation",
+  "sample_rows": 512,
+  "models": {
+    "E0": [
+      {
+        "feature": "close_sma20_ratio",
+        "mean_absolute_shap": 0.02988111786544323
+      },
+      {
+        "feature": "log_volume",
+        "mean_absolute_shap": 0.028346922248601913
+      },
+      {
+        "feature": "rsi",
+        "mean_absolute_shap": 0.02603275328874588
+      },
+      {
+        "feature": "macd_signal_pct",
+        "mean_absolute_shap": 0.025914598256349564
+      },
+      {
+        "feature": "vol_ratio_5_20",
+        "mean_absolute_shap": 0.023851297795772552
+      },
+      {
+        "feature": "ret_10d",
+        "mean_absolute_shap": 0.01928989589214325
+      },
+      {
+        "feature": "gap_open",
+        "mean_absolute_shap": 0.018236903473734856
+      },
+      {
+        "feature": "ret_1d",
+        "mean_absolute_shap": 0.017522569745779037
+      },
+      {
+        "feature": "macd_pct",
+        "mean_absolute_shap": 0.01732577010989189
+      },
+      {
+        "feature": "hl_range",
+        "mean_absolute_shap": 0.01687203347682953
+      },
+      {
+        "feature": "ret_20d",
+        "mean_absolute_shap": 0.014522003941237926
+      },
+      {
+        "feature": "vol_20d",
+        "mean_absolute_shap": 0.014404748566448689
+      },
+      {
+        "feature": "macd_hist_pct",
+        "mean_absolute_shap": 0.012125462293624878
+      },
+      {
+        "feature": "ret_5d",
+        "mean_absolute_shap": 0.010098847560584545
+      },
+      {
+        "feature": "ret_3d",
+        "mean_absolute_shap": 0.00793436635285616
+      },
+      {
+        "feature": "close_sma5_ratio",
+        "mean_absolute_shap": 0.006090080831199884
+      },
+      {
+        "feature": "oc_ret",
+        "mean_absolute_shap": 0.002800281159579754
+      },
+      {
+        "feature": "close_sma10_ratio",
+        "mean_absolute_shap": 0.002647907007485628
+      }
+    ],
+    "B2": [
+      {
+        "feature": "hl_lead_market_neu_5d",
+        "mean_absolute_shap": 0.08806903660297394
+      },
+      {
+        "feature": "hl_lead_market_net_sentiment_3d",
+        "mean_absolute_shap": 0.04758398234844208
+      },
+      {
+        "feature": "hl_lead_market_news_count_5d",
+        "mean_absolute_shap": 0.03010725975036621
+      },
+      {
+        "feature": "hl_lead_market_neg_5d",
+        "mean_absolute_shap": 0.017613328993320465
+      },
+      {
+        "feature": "hl_lead_market_pos_5d",
+        "mean_absolute_shap": 0.01732439175248146
+      },
+      {
+        "feature": "hl_lead_market_news_count_3d",
+        "mean_absolute_shap": 0.014770155772566795
+      },
+      {
+        "feature": "hl_lead_market_neu_3d",
+        "mean_absolute_shap": 0.013716446235775948
+      },
+      {
+        "feature": "hl_lead_market_net_sentiment_1d",
+        "mean_absolute_shap": 0.013120429590344429
+      },
+      {
+        "feature": "close_sma20_ratio",
+        "mean_absolute_shap": 0.011854578740894794
+      },
+      {
+        "feature": "hl_lead_market_pos_1d",
+        "mean_absolute_shap": 0.009807253256440163
+      },
+      {
+        "feature": "hl_lead_market_neu_1d",
+        "mean_absolute_shap": 0.007189654745161533
+      },
+      {
+        "feature": "macd_signal_pct",
+        "mean_absolute_shap": 0.006580810993909836
+      },
+      {
+        "feature": "hl_lead_market_neg_1d",
+        "mean_absolute_shap": 0.00620652548968792
+      },
+      {
+        "feature": "hl_lead_market_pos_3d",
+        "mean_absolute_shap": 0.005871801637113094
+      },
+      {
+        "feature": "hl_lead_market_news_count_1d",
+        "mean_absolute_shap": 0.005466198083013296
+      },
+      {
+        "feature": "hl_lead_market_neg_3d",
+        "mean_absolute_shap": 0.005294616799801588
+      },
+      {
+        "feature": "hl_lead_market_net_sentiment_5d",
+        "mean_absolute_shap": 0.004796366207301617
+      },
+      {
+        "feature": "ret_10d",
+        "mean_absolute_shap": 0.003063846379518509
+      },
+      {
+        "feature": "vol_ratio_5_20",
+        "mean_absolute_shap": 0.0021783094853162766
+      },
+      {
+        "feature": "macd_pct",
+        "mean_absolute_shap": 0.0013948107371106744
+      },
+      {
+        "feature": "ret_5d",
+        "mean_absolute_shap": 0.000537604617420584
+      },
+      {
+        "feature": "vol_20d",
+        "mean_absolute_shap": 0.00031255409703589976
+      },
+      {
+        "feature": "macd_hist_pct",
+        "mean_absolute_shap": 9.254126052837819e-05
+      },
+      {
+        "feature": "rsi",
+        "mean_absolute_shap": 6.737860530847684e-05
+      },
+      {
+        "feature": "hl_range",
+        "mean_absolute_shap": 4.766412530443631e-05
+      },
+      {
+        "feature": "log_volume",
+        "mean_absolute_shap": 4.6630964789073914e-05
+      },
+      {
+        "feature": "ret_1d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "ret_3d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "ret_20d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "oc_ret",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "gap_open",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "close_sma5_ratio",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "close_sma10_ratio",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_has_news_1d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_has_news_3d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_has_news_5d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_pos_1d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_neg_1d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_neu_1d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_net_sentiment_1d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_news_count_1d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_has_company_news_1d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_pos_3d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_neg_3d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_neu_3d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_net_sentiment_3d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_news_count_3d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_has_company_news_3d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_pos_5d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_neg_5d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_neu_5d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_net_sentiment_5d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_company_news_count_5d",
+        "mean_absolute_shap": 0.0
+      },
+      {
+        "feature": "hl_lead_has_company_news_5d",
+        "mean_absolute_shap": 0.0
+      }
+    ]
+  }
+}

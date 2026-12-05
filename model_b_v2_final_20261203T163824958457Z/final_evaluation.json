@@ -1,0 +1,295 @@
+{
+  "models": {
+    "E0": {
+      "file": "E0_xgboost.ubj",
+      "sha256": "fa7cece2c90cd105beb8ec7ca67dfacb65d5d6ad7618e0a1207bb83d25e11ee4",
+      "model_version": "marketsense-v2-e0-xgb-20261203",
+      "features": [
+        "ret_1d",
+        "ret_3d",
+        "ret_5d",
+        "ret_10d",
+        "ret_20d",
+        "oc_ret",
+        "hl_range",
+        "gap_open",
+        "close_sma5_ratio",
+        "close_sma10_ratio",
+        "close_sma20_ratio",
+        "vol_20d",
+        "log_volume",
+        "vol_ratio_5_20",
+        "rsi",
+        "macd_pct",
+        "macd_signal_pct",
+        "macd_hist_pct"
+      ],
+      "rounds": 318,
+      "threshold": 0.525,
+      "target": "target_direction_5d",
+      "target_definition": "Raw close[t+5] / close[t] - 1 > 0 on observed market sessions",
+      "horizon_sessions": 5,
+      "feature_transforms": "none",
+      "missing_values": "finite inputs required by inference",
+      "sentiment_required": false,
+      "booster_parameters": {
+        "learning_rate": 0.02,
+        "max_depth": 3,
+        "min_child_weight": 5,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8,
+        "reg_lambda": 10,
+        "reg_alpha": 0,
+        "tree_method": "hist",
+        "objective": "binary:logistic",
+        "eval_metric": "auc",
+        "random_state": 42,
+        "n_jobs": 4,
+        "scale_pos_weight": 1.0625251640101367
+      },
+      "model_source": "recovered frozen prefix from original training rows",
+      "xgboost_version": "3.4.1"
+    },
+    "B2": {
+      "file": "B2_xgboost.ubj",
+      "sha256": "0834637c68578d9cd0d70b22cecd368456f681640bda12f047e2eb9b4534a0f5",
+      "model_version": "marketsense-v2-b2-xgb-20261203",
+      "features": [
+        "ret_1d",
+        "ret_3d",
+        "ret_5d",
+        "ret_10d",
+        "ret_20d",
+        "oc_ret",
+        "hl_range",
+        "gap_open",
+        "close_sma5_ratio",
+        "close_sma10_ratio",
+        "close_sma20_ratio",
+        "vol_20d",
+        "log_volume",
+        "vol_ratio_5_20",
+        "rsi",
+        "macd_pct",
+        "macd_signal_pct",
+        "macd_hist_pct",
+        "hl_lead_market_pos_1d",
+        "hl_lead_market_neg_1d",
+        "hl_lead_market_neu_1d",
+        "hl_lead_market_net_sentiment_1d",
+        "hl_lead_market_news_count_1d",
+        "hl_lead_has_news_1d",
+        "hl_lead_market_pos_3d",
+        "hl_lead_market_neg_3d",
+        "hl_lead_market_neu_3d",
+        "hl_lead_market_net_sentiment_3d",
+        "hl_lead_market_news_count_3d",
+        "hl_lead_has_news_3d",
+        "hl_lead_market_pos_5d",
+        "hl_lead_market_neg_5d",
+        "hl_lead_market_neu_5d",
+        "hl_lead_market_net_sentiment_5d",
+        "hl_lead_market_news_count_5d",
+        "hl_lead_has_news_5d",
+        "hl_lead_company_pos_1d",
+        "hl_lead_company_neg_1d",
+        "hl_lead_company_neu_1d",
+        "hl_lead_company_net_sentiment_1d",
+        "hl_lead_company_news_count_1d",
+        "hl_lead_has_company_news_1d",
+        "hl_lead_company_pos_3d",
+        "hl_lead_company_neg_3d",
+        "hl_lead_company_neu_3d",
+        "hl_lead_company_net_sentiment_3d",
+        "hl_lead_company_news_count_3d",
+        "hl_lead_has_company_news_3d",
+        "hl_lead_company_pos_5d",
+        "hl_lead_company_neg_5d",
+        "hl_lead_company_neu_5d",
+        "hl_lead_company_net_sentiment_5d",
+        "hl_lead_company_news_count_5d",
+        "hl_lead_has_company_news_5d"
+      ],
+      "rounds": 122,
+      "threshold": 0.465,
+      "target": "target_direction_5d",
+      "target_definition": "Raw close[t+5] / close[t] - 1 > 0 on observed market sessions",
+      "horizon_sessions": 5,
+      "feature_transforms": "none",
+      "missing_values": "finite inputs required by inference",
+      "sentiment_required": true,
+      "booster_parameters": {
+        "learning_rate": 0.02,
+        "max_depth": 3,
+        "min_child_weight": 5,
+        "subsample": 0.8,
+        "colsample_bytree": 0.8,
+        "reg_lambda": 10,
+        "reg_alpha": 0,
+        "tree_method": "hist",
+        "objective": "binary:logistic",
+        "eval_metric": "auc",
+        "random_state": 42,
+        "n_jobs": 4,
+        "scale_pos_weight": 1.0625251640101367
+      },
+      "model_source": "recovered frozen prefix from original training rows",
+      "xgboost_version": "3.4.1"
+    }
+  },
+  "test": {
+    "E0": {
+      "model": "E0",
+      "threshold": 0.525,
+      "roc_auc": 0.509531216339057,
+      "accuracy": 0.5396264092856846,
+      "balanced_accuracy": 0.5054996992234554,
+      "precision": 0.4594535037461437,
+      "recall": 0.19489624228827818,
+      "f1": 0.27369388290889995,
+      "confusion_matrix": [
+        [
+          10886,
+          2453
+        ],
+        [
+          8613,
+          2085
+        ]
+      ],
+      "roc_auc_ci95": [
+        0.4840505616805789,
+        0.5336703494594401
+      ],
+      "balanced_accuracy_ci95": [
+        0.4884563333102477,
+        0.5192737264311338
+      ]
+    },
+    "B1": {
+      "model": "B1",
+      "threshold": 0.5,
+      "roc_auc": 0.5227740247691421,
+      "accuracy": 0.5549361401173192,
+      "balanced_accuracy": 0.5,
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "confusion_matrix": [
+        [
+          13339,
+          0
+        ],
+        [
+          10698,
+          0
+        ]
+      ],
+      "roc_auc_ci95": [
+        0.4828340212514056,
+        0.5516437688326394
+      ],
+      "balanced_accuracy_ci95": [
+        0.5,
+        0.5
+      ]
+    },
+    "B2": {
+      "model": "B2",
+      "threshold": 0.465,
+      "roc_auc": 0.49984379535500556,
+      "accuracy": 0.4976910596164247,
+      "balanced_accuracy": 0.51392842912766,
+      "precision": 0.4557100553624308,
+      "recall": 0.6617124696204898,
+      "f1": 0.5397224763647454,
+      "confusion_matrix": [
+        [
+          4884,
+          8455
+        ],
+        [
+          3619,
+          7079
+        ]
+      ],
+      "roc_auc_ci95": [
+        0.440983745028995,
+        0.5436857137796295
+      ],
+      "balanced_accuracy_ci95": [
+        0.47092416966047546,
+        0.5497515939422126
+      ]
+    }
+  },
+  "paired": [
+    {
+      "model": "B1",
+      "reference": "E0",
+      "delta_roc_auc": 0.013242808430085184,
+      "ci95": [
+        -0.03263961595723886,
+        0.04573117598403227
+      ],
+      "replicates": 300,
+      "p_value": 0.5282392026578073
+    },
+    {
+      "model": "B2",
+      "reference": "E0",
+      "delta_roc_auc": -0.009687420984051398,
+      "ci95": [
+        -0.06125426613385945,
+        0.03313060530920037
+      ],
+      "replicates": 300,
+      "p_value": 0.7308970099667774
+    }
+  ],
+  "rounds": {
+    "E0": 318,
+    "B1": 9,
+    "B2": 122
+  },
+  "thresholds": {
+    "E0": 0.525,
+    "B1": 0.5,
+    "B2": 0.465
+  },
+  "recovered": {
+    "E0": "recovered frozen prefix from original training rows",
+    "B1": "recovered frozen prefix from original training rows",
+    "B2": "recovered frozen prefix from original training rows"
+  },
+  "reproduction_error": {
+    "E0": 0.0,
+    "B1": 0.0,
+    "B2": 0.0
+  },
+  "bootstrap": {
+    "reps": 300,
+    "block_dates": 10,
+    "seed": 42
+  },
+  "test_rows": 24037,
+  "train_rows": 87086,
+  "validation_rows": 22928,
+  "test_start": "2025-10-01",
+  "last_test_prediction_date": "2026-09-25",
+  "frozen_input_hashes": {
+    "model_b_v2_dataset.parquet": "f516d16331adbfe1d808b158cd95b34f34dc9ea6d39c647e956aa74be8ca71cd",
+    "validation_config_and_metrics.json": "da43db52c3322b42e925612f11ee05347a6e9a53da20ec27a56425f80c9042f8",
+    "validation_predictions.parquet": "350b202cad54bf8a6bbc1058427e47766561ad547839caf9a571f685e7542c6c"
+  },
+  "historical_test_previously_inspected_under_legacy_methodology": true,
+  "dependency_versions": {
+    "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "sklearn": "1.6.1",
+    "pyarrow": "23.0.1",
+    "xgboost": "3.4.1",
+    "shap": "0.54.1"
+  }
+}
