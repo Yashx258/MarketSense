@@ -1,31 +1,91 @@
-﻿# Virtual Environment
+# Python environments, bytecode, tool caches and notebook checkpoints
+.venv*/
 venv/
-.venv/
 ENV/
-
-# Secrets & Environment variables
-.env
-db_setup/.env.db
-
-# Python bytecode & cache
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+*.egg-info/
 
-# IDE & OS files
+# Frontend dependencies and generated output
+node_modules/
+dist/
+.vite/
+coverage/
+playwright-report/
+test-results/
+.vercel/
+
+# Private settings and credentials; keep example templates
+.env
+.env.*
+!.env.example
+!.env.*.example
+.aws/
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Local datasets, archives, machine tools and refresh/browser output
+/data/
+/finbert_rescore_*/
+/model_b_v2_validation_*/*
+!/model_b_v2_validation_20261203T153129936139Z/validation_config_and_metrics.json
+/model_b_v2_final_*/*
+!/model_b_v2_final_20261203T163824958457Z/E0_xgboost.ubj
+!/model_b_v2_final_20261203T163824958457Z/B2_xgboost.ubj
+!/model_b_v2_final_20261203T163824958457Z/inference_manifest.json
+!/model_b_v2_final_20261203T163824958457Z/final_evaluation.json
+!/model_b_v2_final_20261203T163824958457Z/shap_global.json
+!/model_b_v2_final_20261203T163824958457Z/shap_examples.json
+*.parquet
+*.safetensors
+pytorch_model*.bin
+huggingface/
+.cache/
+
+# PostgreSQL backups (schema, migrations and test fixtures remain trackable)
+backup_*.sql
+*.sql.bak
+*.sql.gz
+*.dump
+*.pgdump
+*.backup
+
+# Local notes, assistant tools, editor state and diagnostics
+/MarketSense.md
+/project.md
+/.agents/
+/.codex/
+/skills-lock.json
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
+*.log
+*.tmp
+*.swp
 
-data/
-data/finbert/*.parquet
+# Unused Vite scaffold assets retained locally
+/frontend/public/icons.svg
+/frontend/src/assets/hero.png
+/frontend/src/assets/react.svg
+/frontend/src/assets/vite.svg
 
-*.sql.bak
-backup_*.sql
-
-*.sql.bak
-backup_*.sql
-
-data/extended_news/*.csv
-backup_*.sql
+# Internal documentation and redundant exports (retain locally)
+/docs/backend_api.md
+/docs/data_refresh.md
+/docs/frontend_design_system.md
+/docs/frontend_integration.md
+/docs/model_a_v2.md
+/docs/model_a_v2_e0_e1.md
+/docs/model_a_v2_market_context.md
+/docs/model_b_v2_colab.md
+/docs/model_b_v2_final.md
+/frontend/README.md
